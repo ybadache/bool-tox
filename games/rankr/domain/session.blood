@@ -1,0 +1,120 @@
+namespace rankr.domain
+
+@derive(Copy, Show)
+pub enum RuleError {
+    EmptyDeck
+    CardInHand
+    NoCardInHand
+    PileEmpty
+    RankTaken
+    RankOutOfRange
+    CardNotPositioned
+    NothingToUndo
+}
+
+/// Where the current card is. A positioned card is shown at its rank but not yet committed.
+@derive(Eq, Show, std.Json)
+pub enum Turn {
+    Waiting
+    Drawn { card: CardId }
+    Positioned { card: CardId, rank: Rank }
+}
+
+/// One game. It owns a copy of the cards, so editing the deck later does not change it.
+@derive(Eq, Show, std.Json)
+pub struct Session {
+    pub id: SessionId
+    pub title: str
+    pub cards: Vec<Card>
+    pub ranking: Ranking
+    pub turn: Turn
+    priv pile: Vec<CardId>
+    priv validated: Vec<CardId>
+}
+
+/// The same `seed` always gives the same draw order.
+pub fn Session.start(move id: SessionId, move title: str, deck: Deck, seed: u64) -> Session
+fails { RuleError } {
+    if deck.cards.is_empty() { fail .EmptyDeck }
+    let pile = [card.id.clone() for card in deck.cards]
+    let random = std.rand.seeded(seed)
+    random.shuffle(mut pile)
+    Session {
+        id
+        title
+        cards: deck.cards.clone()
+        ranking: Ranking.with_size(deck.cards.len())
+        turn: .Waiting
+        pile
+        validated: []
+    }
+}
+
+pub fn Session.pile_size(session: Session) -> u64 { session.pile.len() }
+
+pub fn Session.is_finished(session: Session) -> bool {
+    session.pile.is_empty() && session.turn is .Waiting
+}
+
+pub fn Session.can_undo(session: Session) -> bool {
+    session.turn is .Waiting && !session.validated.is_empty()
+}
+
+pub fn Session.card(session: Session, id: CardId) -> Option<Card> {
+    for card in session.cards {
+        if card.id == id { return .Some(card.clone()) }
+    }
+    .None
+}
+
+pub fn Session.draw_card(mut session: Session) fails { RuleError } {
+    if session.turn is .Waiting {
+        let card = session.pile.pop() catch { _ => { fail .PileEmpty } }
+        session.turn = .Drawn { card }
+    } else {
+        fail .CardInHand
+    }
+}
+
+/// Puts the card in hand on a free rank. It can be moved again until it is validated.
+pub fn Session.position_card(mut session: Session, rank: Rank) fails { RuleError } {
+    let card = session.card_in_hand()?
+    session.ranking.ensure_free(rank)?
+    session.turn = .Positioned { card, rank }
+}
+
+/// Takes the card in hand off its rank, back to the centre.
+pub fn Session.take_back(mut session: Session) fails { RuleError } {
+    let card = session.card_in_hand()?
+    session.turn = .Drawn { card }
+}
+
+pub fn Session.validate_card(mut session: Session) fails { RuleError } {
+    match session.turn.clone() {
+        .Positioned { card, rank } => {
+            session.ranking.place(card.clone(), rank)?
+            session.validated.push(move card)
+            session.turn = .Waiting
+        }
+        _ => fail .CardNotPositioned
+    }
+}
+
+/// Takes the last validated card out of the ranking and puts it back in hand.
+pub fn Session.undo_last(mut session: Session) fails { RuleError } {
+    if session.turn is .Waiting {
+        let card = session.validated.pop() catch { _ => { fail .NothingToUndo } }
+        session.ranking.remove(card)
+        session.turn = .Drawn { card }
+    } else {
+        fail .CardInHand
+    }
+}
+
+priv fn Session.card_in_hand(session: Session) -> CardId fails { RuleError } {
+    match session.turn.clone() {
+        .Drawn { card } => card
+        .Positioned { card, rank: _ } => card
+        .Waiting => fail .NoCardInHand
+    }
+}

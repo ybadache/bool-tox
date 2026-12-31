@@ -1,0 +1,105 @@
+namespace rankr.ui
+
+// The full card, and the two layers that float over the board: the hover preview and the card
+// being dragged.
+
+pub const FULL_CARD_WIDTH: f32 = 340.0
+const PICTURE_HEIGHT: f32 = 300.0
+const CARD_PADDING: f32 = 16.0
+const CARD_TITLE_SIZE: f32 = 26.0
+const PREVIEW_LEFT: f32 = 608.0
+const PREVIEW_TOP: f32 = 96.0
+const GHOST_WIDTH: f32 = 280.0
+const GHOST_HEIGHT: f32 = 60.0
+
+pub fn draw_full_card(card: rankr.domain.Card, images: Images, mut v: ui.View<Msg>) {
+    let style = v.style(ui.Style {
+        bg: .Some(surface())
+        border: .Some(surface_raised())
+        border_w: 2.0
+        radius: 12.0
+        clip_children: true
+    })
+    let face = ui.Box { w: .Fixed(FULL_CARD_WIDTH), gap: 8.0, style }
+    v.col("card", face) { mut v =>
+        let picture = ui.Size.new(FULL_CARD_WIDTH, PICTURE_HEIGHT)
+        draw_picture(images.id_of(card.image), picture, mut v)
+        v.col("words", ui.Box { gap: 8.0, pad: ui.Insets.all(CARD_PADDING) }) { mut v =>
+            let title = v.style(ui.Style { font: ui.Font.sized(CARD_TITLE_SIZE, 0) })
+            v.text("title", card.title, title)
+            let body = v.style(ui.Style { color: .Some(text_muted()) })
+            v.text("description", card.description, body)
+        }
+    }
+}
+
+/// A picture that is not loaded yet shows as a plain block of the same size.
+pub fn draw_picture(image: ui.ImageId, size: ui.Size, mut v: ui.View<Msg>) {
+    if image.is_none() {
+        let style = v.style(ui.Style { bg: .Some(surface_raised()) })
+        v.rect("picture", ui.Box { w: .Fixed(size.w), h: .Fixed(size.h), style })
+    } else {
+        v.image("picture", size, image)
+    }
+}
+
+pub fn draw_preview(model: BoardModel, images: Images, mut v: ui.View<Msg>) {
+    if model.hover is .Some(hover) && hover.is_previewing
+        && model.session.card(hover.card) is .Some(card) {
+        draw_floating("preview", PREVIEW_LEFT, PREVIEW_TOP, mut v) { mut v =>
+            draw_full_card(card, images, mut v)
+        }
+    }
+}
+
+pub fn draw_ghost(model: BoardModel, images: Images, mut v: ui.View<Msg>) {
+    if model.drag is .Some(at) && current_card(model.session) is .Some(card) {
+        let left = std.num.max(at.x - GHOST_WIDTH / 2.0, 0.0)
+        let top = std.num.max(at.y - GHOST_HEIGHT / 2.0, 0.0)
+        draw_floating("ghost", left, top, mut v) { mut v =>
+            draw_ghost_card(card, images, mut v)
+        }
+    }
+}
+
+priv fn current_card(session: rankr.domain.Session) -> Option<rankr.domain.Card> {
+    match session.turn {
+        .Drawn { card } => session.card(card)
+        .Positioned { card, rank: _ } => session.card(card)
+        .Waiting => .None
+    }
+}
+
+priv fn draw_ghost_card(card: rankr.domain.Card, images: Images, mut v: ui.View<Msg>) {
+    let style = v.style(ui.Style {
+        bg: .Some(surface_raised())
+        border: .Some(accent())
+        border_w: 2.0
+        radius: 8.0
+        clip_children: true
+    })
+    let line = ui.Box {
+        w: .Fixed(GHOST_WIDTH)
+        h: .Fixed(GHOST_HEIGHT)
+        gap: 12.0
+        align: .Center
+        style
+    }
+    v.row("card", line) { mut v =>
+        draw_picture(images.id_of(card.image), ui.Size.new(GHOST_HEIGHT, GHOST_HEIGHT), mut v)
+        v.text("name", card.title, ui.StyleId.none())
+    }
+}
+
+/// Places `body` at a window position, above the board and without taking pointer input.
+priv fn draw_floating(
+    key: str,
+    left: f32,
+    top: f32,
+    mut v: ui.View<Msg>,
+    body: |mut ui.View<Msg>| -> (),
+) {
+    let style = v.style(ui.Style { overlay: true, blocks_input: false })
+    let pad = ui.Insets { left, top, right: 0.0, bottom: 0.0 }
+    v.col(key, ui.Box { w: .Fill, h: .Fill, pad, style }) { mut v => body(mut v) }
+}

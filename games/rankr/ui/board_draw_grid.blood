@@ -1,0 +1,54 @@
+namespace rankr.ui
+
+// The whole ranking as tiles.
+
+const GRID_COLUMNS: u64 = 10
+const GRID_GAP: f32 = 8.0
+const TILE_WIDTH: f32 = 112.0
+const TILE_HEIGHT: f32 = 150.0
+const TILE_PICTURE_HEIGHT: f32 = 110.0
+
+pub fn draw_grid(model: BoardModel, images: Images, mut v: ui.View<Msg>) {
+    let area = ui.Box { w: .Fill, h: .Fill, gap: GRID_GAP, pad: ui.Insets.all(LIST_LEFT) }
+    v.scroll("grid", area) { mut v =>
+        let size = model.session.ranking.size()
+        let rows = (size + GRID_COLUMNS - 1) / GRID_COLUMNS
+        for row in 0..rows {
+            v.row_ix(row, ui.Box { gap: GRID_GAP }) { mut v =>
+                let first = row * GRID_COLUMNS
+                let last = std.num.min(first + GRID_COLUMNS, size)
+                for index in first..last {
+                    draw_tile(model, images, rankr.domain.Rank { index }, mut v)
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_tile(
+    model: BoardModel,
+    images: Images,
+    rank: rankr.domain.Rank,
+    mut v: ui.View<Msg>,
+) {
+    let style = v.style(ui.Style { bg: .Some(surface()), radius: 8.0, clip_children: true })
+    let tile = ui.Box { w: .Fixed(TILE_WIDTH), h: .Fixed(TILE_HEIGHT), style }
+    v.col_ix(rank.index, tile) { mut v =>
+        let validated = model.session.ranking.card_at(rank)
+        draw_tile_badge(rank, mut v)
+        if validated is .Some(id) && model.session.card(id) is .Some(card) {
+            let picture = ui.Size.new(TILE_WIDTH, TILE_PICTURE_HEIGHT)
+            draw_picture(images.id_of(card.image), picture, mut v)
+            v.text("name", card.title, v.style(ui.Style { pad: ui.Insets.xy(8.0, 2.0) }))
+        }
+    }
+    if model.session.ranking.card_at(rank) is .Some(card) { send_hover(card, mut v) }
+}
+
+priv fn draw_tile_badge(rank: rankr.domain.Rank, mut v: ui.View<Msg>) {
+    let style = v.style(ui.Style {
+        color: .Some(rank_color(rank))
+        pad: ui.Insets.xy(8.0, 2.0)
+    })
+    v.text("number", "${rank.number()}", style)
+}

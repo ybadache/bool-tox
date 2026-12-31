@@ -1,0 +1,51 @@
+namespace rankr.app
+
+// Authoring of decks by the game master.
+
+pub struct CardDraft {
+    pub title: str
+    pub description: str
+    pub image: rankr.domain.ImageName
+}
+
+@derive(Copy, Show)
+pub enum DraftError {
+    MissingTitle
+}
+
+pub fn create_deck(title: str) -> rankr.domain.Deck
+needs { DeckRepository, std.sys.Random } fails { DraftError, StoreError } {
+    require_title(title)?
+    let id = rankr.domain.DeckId { text: new_id()? }
+    let deck = rankr.domain.Deck { id, title: title.trim().clone(), cards: [] }
+    DeckRepository.save_deck(deck)?
+    deck
+}
+
+pub fn add_card(mut deck: rankr.domain.Deck, draft: CardDraft)
+needs { DeckRepository, std.sys.Random } fails { DraftError, StoreError } {
+    let id = rankr.domain.CardId { text: new_id()? }
+    update_card(mut deck, id, draft)?
+}
+
+pub fn update_card(mut deck: rankr.domain.Deck, id: rankr.domain.CardId, draft: CardDraft)
+needs { DeckRepository } fails { DraftError, StoreError } {
+    require_title(draft.title)?
+    deck.put_card(rankr.domain.Card {
+        id: id.clone()
+        title: draft.title.trim().clone()
+        description: draft.description.clone()
+        image: draft.image.clone()
+    })
+    DeckRepository.save_deck(deck)?
+}
+
+pub fn remove_card(mut deck: rankr.domain.Deck, id: rankr.domain.CardId)
+needs { DeckRepository } fails { StoreError } {
+    deck.remove_card(id)
+    DeckRepository.save_deck(deck)?
+}
+
+priv fn require_title(title: str) fails { DraftError } {
+    if title.trim().is_empty() { fail .MissingTitle }
+}

@@ -1,0 +1,20 @@
+namespace rankr.domain
+
+@derive(Eq, Hash, Show, std.Json)
+pub struct CardId { pub text: str }
+
+@derive(Eq, Hash, Show, std.Json)
+pub struct DeckId { pub text: str }
+
+@derive(Eq, Hash, Show, std.Json)
+pub struct SessionId { pub text: str }
+
+/// A file name in the image store.
+@derive(Eq, Hash, Show, std.Json)
+pub struct ImageName { pub text: str }
+
+/// A position in a ranking. Index 0 is first place.
+@derive(Copy, Eq, Show, std.Json)
+pub struct Rank { pub index: u64 }
+
+pub fn Rank.number(rank: Rank) -> u64 { rank.index + 1 }

@@ -1,0 +1,293 @@
+namespace rankr.ui
+
+priv layer BoardTestSessions: rankr.app.SessionRepository {
+    fn all_sessions() -> Vec<rankr.domain.Session> { [] }
+    fn save_session(session: rankr.domain.Session) {}
+}
+
+priv fn board_card(number: u64) -> rankr.domain.Card {
+    rankr.domain.Card {
+        id: rankr.domain.CardId { text: "card$number" }
+        title: "Placeholder $number"
+        description: "A placeholder thing to rank.\n- first trait\n- second trait"
+        image: rankr.domain.ImageName { text: "" }
+    }
+}
+
+priv fn board_of(size: u64) -> BoardModel fails { rankr.domain.RuleError } {
+    let cards: Vec<rankr.domain.Card> = []
+    for number in 0..size { cards.push(board_card(number)) }
+    let id = rankr.domain.DeckId { text: "deck" }
+    let deck = rankr.domain.Deck { id, title: "Deck", cards }
+    let session_id = rankr.domain.SessionId { text: "s" }
+    let session = rankr.domain.Session.start(session_id, "Round one", deck, 1)?
+    BoardModel.open(move session)
+}
+
+/// The centre of the given visible row.
+priv fn row_point(row: u64) -> Pointer {
+    Pointer { x: 300.0, y: LIST_TOP + row.to_f32() * ROW_HEIGHT + ROW_HEIGHT / 2.0 }
+}
+
+priv fn send(mut model: BoardModel, move msg: BoardMsg)
+needs { rankr.app.SessionRepository } {
+    let cmds: ui.Cmds<Msg> = ui.Cmds.new()
+    let _ = update_board(mut model, move msg, mut cmds)
+}
+
+priv fn send_drop(mut model: BoardModel, at: Pointer)
+needs { rankr.app.SessionRepository } {
+    send(mut model, .Drag { phase: .End, at })
+}
+
+priv fn drawn_board() -> BoardModel
+needs { rankr.app.SessionRepository } fails { rankr.domain.RuleError } {
+    let model = board_of(20)?
+    send(mut model, .DrawCard)
+    model
+}
+
+priv fn committed_at_top() -> BoardModel
+needs { rankr.app.SessionRepository } fails { rankr.domain.RuleError } {
+    let model = drawn_board()?
+    send_drop(mut model, row_point(0))
+    send(mut model, .Validate)
+    model
+}
+
+priv fn positioned_rank(model: BoardModel) -> Option<u64> {
+    match model.session.turn {
+        .Positioned { card: _, rank } => .Some(rank.index)
+        _ => .None
+    }
+}
+
+priv fn is_previewing(model: BoardModel) -> bool {
+    model.hover is .Some(hover) && hover.is_previewing
+}
+
+test "a point on the third row is the third rank" {
+    let rank = rank_under(row_point(2), ListScroll {}, 20)
+    assert rank == .Some(rankr.domain.Rank { index: 2 })
+}
+
+test "a point on a scrolled list counts the hidden rows" {
+    let rank = rank_under(row_point(0), ListScroll { first_row: 5 }, 20)
+    assert rank == .Some(rankr.domain.Rank { index: 5 })
+}
+
+test "a point beside the list is no rank" {
+    assert rank_under(Pointer { x: 900.0, y: 100.0 }, ListScroll {}, 20).is_none()
+}
+
+test "a point below the last row of a short list is no rank" {
+    assert rank_under(row_point(3), ListScroll {}, 3).is_none()
+}
+
+test "the list cannot scroll past the last rank" {
+    let scroll = ListScroll {}
+    scroll.move_by(100000.0, 20)
+    assert scroll.first_row == 20 - VISIBLE_ROWS
+}
+
+test "a drop on a free rank positions the card" {
+    provide { BoardTestSessions } {
+        let model = drawn_board()?
+        send_drop(mut model, row_point(3))
+        assert positioned_rank(model) == .Some(3)
+    }
+}
+
+test "a drop outside the ranking returns the card to the centre" {
+    provide { BoardTestSessions } {
+        let model = drawn_board()?
+        send_drop(mut model, Pointer { x: 900.0, y: 400.0 })
+        assert model.session.turn is .Drawn { card: _ }
+    }
+}
+
+test "a drop on a taken rank returns the card to the centre" {
+    provide { BoardTestSessions } {
+        let model = committed_at_top()?
+        send(mut model, .DrawCard)
+        send_drop(mut model, row_point(0))
+        assert model.session.turn is .Drawn { card: _ }
+    }
+}
+
+test "a drop on a taken rank explains itself" {
+    provide { BoardTestSessions } {
+        let model = committed_at_top()?
+        send(mut model, .DrawCard)
+        send_drop(mut model, row_point(0))
+        assert model.notice == "That rank is already taken."
+    }
+}
+
+test "a positioned card can be moved before validation" {
+    provide { BoardTestSessions } {
+        let model = drawn_board()?
+        send_drop(mut model, row_point(3))
+        send_drop(mut model, row_point(5))
+        assert positioned_rank(model) == .Some(5)
+    }
+}
+
+test "the preview appears once the hover delay has elapsed" {
+    provide { BoardTestSessions } {
+        let model = committed_at_top()?
+        send(mut model, .HoverEntered { card: rankr.domain.CardId { text: "card0" } })
+        send(mut model, .HoverElapsed { token: model.hover_count })
+        assert is_previewing(model)
+    }
+}
+
+test "a timer from an earlier hover is ignored" {
+    provide { BoardTestSessions } {
+        let model = committed_at_top()?
+        send(mut model, .HoverEntered { card: rankr.domain.CardId { text: "card0" } })
+        send(mut model, .HoverElapsed { token: 0 })
+        assert !is_previewing(model)
+    }
+}
+
+test "back leaves the board" {
+    provide { BoardTestSessions } {
+        let model = board_of(3)?
+        let cmds: ui.Cmds<Msg> = ui.Cmds.new()
+        assert update_board(mut model, .Leave, mut cmds)
+    }
+}
+
+// The tests below drive real pointer input through a headless scene.
+
+/// A scene cannot call services from its callback, so messages are queued and applied after.
+priv struct BoardHarness {
+    board: BoardModel
+    inbox: Vec<BoardMsg>
+}
+
+priv fn frame(mut scene: ui.Scene<Msg>, harness: BoardHarness) {
+    let shell = ui.FakeShell {}
+    let text = ui.OutlineText { advance: 8.5 }
+    let _ = scene.step_with(harness, mut shell, text) { harness, mut v =>
+        draw_board(harness.board, Images.new(), mut v)
+    }
+}
+
+priv fn input(mut scene: ui.Scene<Msg>, mut harness: BoardHarness, event: ui.Input)
+needs { rankr.app.SessionRepository } {
+    scene.input_with(mut harness, event, { harness, mut v =>
+        draw_board(harness.board, Images.new(), mut v)
+    }) { mut harness, move msg, move cmds =>
+        if move msg is .Board(board_msg) { harness.inbox.push(move board_msg) }
+        cmds
+    }
+    deliver(mut harness)
+    frame(mut scene, harness)
+}
+
+priv fn deliver(mut harness: BoardHarness) needs { rankr.app.SessionRepository } {
+    let inbox = std.mem.replace(mut harness.inbox, [])
+    for msg in move inbox {
+        send(mut harness.board, move msg)
+    }
+}
+
+priv fn drag(mut scene: ui.Scene<Msg>, mut harness: BoardHarness, from: Pointer, to: Pointer)
+needs { rankr.app.SessionRepository } {
+    input(mut scene, mut harness, .Down { x: from.x, y: from.y })
+    input(mut scene, mut harness, .Move { x: to.x, y: to.y })
+    input(mut scene, mut harness, .Up { x: to.x, y: to.y })
+}
+
+priv fn harness_of(move board: BoardModel) -> BoardHarness { BoardHarness { board, inbox: [] } }
+
+priv fn open_scene(harness: BoardHarness) -> ui.Scene<Msg> {
+    let scene = ui.Scene.open<Msg>(2048, WINDOW_WIDTH, WINDOW_HEIGHT)
+    frame(mut scene, harness)
+    scene
+}
+
+/// A point on the full card at the middle of the table.
+const CARD_IN_HAND: Pointer = Pointer { x: 934.0, y: 300.0 }
+const DECK: Pointer = Pointer { x: 934.0, y: 432.0 }
+
+test "clicking the deck draws a card" {
+    provide { BoardTestSessions } {
+        let model = board_of(20)?
+        let harness = harness_of(move model)
+        let scene = open_scene(harness)
+        input(mut scene, mut harness, .Down { x: DECK.x, y: DECK.y })
+        input(mut scene, mut harness, .Up { x: DECK.x, y: DECK.y })
+        assert harness.board.session.turn is .Drawn { card: _ }
+        scene.close()
+    }
+}
+
+test "dragging the card onto a row positions it at that rank" {
+    provide { BoardTestSessions } {
+        let model = drawn_board()?
+        let harness = harness_of(move model)
+        let scene = open_scene(harness)
+        drag(mut scene, mut harness, CARD_IN_HAND, row_point(4))
+        assert positioned_rank(harness.board) == .Some(4)
+        scene.close()
+    }
+}
+
+test "dragging a positioned row moves the card" {
+    provide { BoardTestSessions } {
+        let model = drawn_board()?
+        send_drop(mut model, row_point(2))
+        let harness = harness_of(move model)
+        let scene = open_scene(harness)
+        drag(mut scene, mut harness, row_point(2), row_point(7))
+        assert positioned_rank(harness.board) == .Some(7)
+        scene.close()
+    }
+}
+
+test "resting on a ranked card starts its hover" {
+    provide { BoardTestSessions } {
+        let model = committed_at_top()?
+        let harness = harness_of(move model)
+        let scene = open_scene(harness)
+        input(mut scene, mut harness, .Move { x: row_point(0).x, y: row_point(0).y })
+        assert harness.board.hover.is_some()
+        scene.close()
+    }
+}
+
+test "leaving a ranked card ends its hover" {
+    provide { BoardTestSessions } {
+        let model = committed_at_top()?
+        let harness = harness_of(move model)
+        let scene = open_scene(harness)
+        input(mut scene, mut harness, .Move { x: row_point(0).x, y: row_point(0).y })
+        input(mut scene, mut harness, .Move { x: 900.0, y: 700.0 })
+        assert harness.board.hover.is_none()
+        scene.close()
+    }
+}
+
+test "the wheel scrolls the ranking" {
+    provide { BoardTestSessions } {
+        let model = committed_at_top()?
+        let harness = harness_of(move model)
+        let scene = open_scene(harness)
+        let wheel: ui.Input = .Wheel { x: 300.0, y: 400.0, dy: ROW_HEIGHT, precise: true }
+        input(mut scene, mut harness, wheel)
+        assert harness.board.scroll.first_row != 0
+        scene.close()
+    }
+}
+
+test "a placed card dropped outside the ranking leaves its rank" {
+    provide { BoardTestSessions } {
+        let model = drawn_board()?
+        send_drop(mut model, row_point(3))
+        send_drop(mut model, Pointer { x: 900.0, y: 400.0 })
+        assert positioned_rank(model).is_none()
+    }
+}

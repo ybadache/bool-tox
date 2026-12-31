@@ -1,0 +1,5 @@
+/// Each game layer is its own package, so the compiler enforces which layer may depend on which.
+Workspace {
+    members: ["games/rankr/*"]
+    toolchain: "0.0.28"
+}

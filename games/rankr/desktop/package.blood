@@ -1,0 +1,15 @@
+/// Composition root: picks the adapters and opens the window.
+Package {
+    name: "rankr.desktop"
+    entry: "rankr.desktop.main"
+    deps: [
+        Dep { name: "rankr.domain", caps: [] }
+        Dep { name: "rankr.app", caps: [.Random] }
+        Dep { name: "rankr.storage", caps: [.Fs, .Random] }
+        Dep { name: "rankr.ui", caps: [.Random] }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.desktop", source: .Blood, allow_ffi: true }
+        Dep { name: "image", source: .Blood }
+    ]
+}

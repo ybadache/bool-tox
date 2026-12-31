@@ -1,0 +1,70 @@
+namespace rankr.ui
+
+// The table beside the ranking: the face-down deck, the card in hand and the turn buttons.
+
+const TABLE_GAP: f32 = 24.0
+const DECK_WIDTH: f32 = 160.0
+const DECK_HEIGHT: f32 = 220.0
+
+pub fn draw_table(model: BoardModel, images: Images, mut v: ui.View<Msg>) {
+    let table = ui.Box { w: .Fill, h: .Fill, gap: TABLE_GAP, align: .Center, justify: .Center }
+    v.col("table", table) { mut v =>
+        match model.session.turn {
+            .Waiting => draw_waiting(model.session, mut v)
+            .Drawn { card } => draw_card_in_hand(model.session, card, images, mut v)
+            .Positioned { card: _, rank } => draw_positioned(rank, mut v)
+        }
+    }
+}
+
+priv fn draw_waiting(session: rankr.domain.Session, mut v: ui.View<Msg>) {
+    if session.is_finished() {
+        v.text("finished", "Ranking complete", ui.StyleId.none())
+    } else {
+        draw_deck(session.pile_size(), mut v)
+    }
+    if session.can_undo() { draw_button("Undo last card", surface_raised(), .Undo, mut v) }
+}
+
+priv fn draw_deck(remaining: u64, mut v: ui.View<Msg>) {
+    let style = v.style(ui.Style {
+        bg: .Some(accent())
+        border: .Some(text_primary())
+        border_w: 4.0
+        radius: 16.0
+    })
+    let deck = ui.Box {
+        w: .Fixed(DECK_WIDTH)
+        h: .Fixed(DECK_HEIGHT)
+        gap: 8.0
+        align: .Center
+        justify: .Center
+        style
+    }
+    v.col("deck", deck) { mut v =>
+        v.on_click(Msg.Board(.DrawCard))
+        v.text("name", "RankR", ui.StyleId.none())
+        v.text("left", "$remaining left", ui.StyleId.none())
+    }
+}
+
+priv fn draw_card_in_hand(
+    session: rankr.domain.Session,
+    id: rankr.domain.CardId,
+    images: Images,
+    mut v: ui.View<Msg>,
+) {
+    if session.card(id) is .Some(card) {
+        v.col("hand", ui.Box { w: .Fixed(FULL_CARD_WIDTH) }) { mut v =>
+            send_drag(true, mut v)
+            draw_full_card(card, images, mut v)
+        }
+        v.text("hint", "Drag the card onto a rank", ui.StyleId.none())
+    }
+}
+
+priv fn draw_positioned(rank: rankr.domain.Rank, mut v: ui.View<Msg>) {
+    v.text("position", "Placed at rank ${rank.number()}", ui.StyleId.none())
+    v.text("hint", "Drag it in the ranking to move it", ui.StyleId.none())
+    draw_button("Validate", accent(), .Validate, mut v)
+}

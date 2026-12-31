@@ -1,0 +1,125 @@
+namespace rankr.ui
+
+// The ranking column: one row per visible rank, from first place to last.
+
+const ROW_INSET: f32 = 2.0
+const BADGE_WIDTH: f32 = 56.0
+const BADGE_SIZE: f32 = 22.0
+const THUMB_WIDTH: f32 = 96.0
+const THUMB_HEIGHT: f32 = 52.0
+
+pub fn draw_ranking(model: BoardModel, images: Images, mut v: ui.View<Msg>) {
+    let column = ui.Box { w: .Fixed(LIST_WIDTH), h: .Fill }
+    v.col("ranking", column) { mut v =>
+        let count = shown_row_count(model.session.ranking.size())
+        for row in 0..count {
+            draw_screen_row(model, images, row, mut v)
+        }
+    }
+    send_wheel(mut v)
+}
+
+priv fn send_wheel(mut v: ui.View<Msg>) {
+    v.on_input_masked(ui.InputMask.of(.Wheel)) { move event =>
+        match event.kind {
+            .Wheel { dx: _, dy, precise: _ } => .Send(Msg.Board(.Scrolled { pixels: dy }))
+            _ => .Pass
+        }
+    }
+}
+
+/// Rows are keyed by screen position, so a drag survives the list scrolling under it.
+priv fn draw_screen_row(model: BoardModel, images: Images, row: u64, mut v: ui.View<Msg>) {
+    let rank = rankr.domain.Rank { index: model.scroll.first_row + row }
+    let shell = ui.Box { h: .Fixed(ROW_HEIGHT), pad: ui.Insets.xy(0.0, ROW_INSET) }
+    v.col_ix(row, shell) { mut v =>
+        let holds_current = positioned_at(model.session, rank).is_some()
+        send_drag(holds_current || model.drag.is_some(), mut v)
+        draw_rank_content(model, images, rank, mut v)
+    }
+}
+
+priv fn positioned_at(session: rankr.domain.Session, rank: rankr.domain.Rank)
+    -> Option<rankr.domain.CardId> {
+    match session.turn {
+        .Positioned { card, rank: taken } => {
+            if taken == rank { .Some(card.clone()) } else { .None }
+        }
+        _ => .None
+    }
+}
+
+priv fn draw_rank_content(
+    model: BoardModel,
+    images: Images,
+    rank: rankr.domain.Rank,
+    mut v: ui.View<Msg>,
+) {
+    let validated = model.session.ranking.card_at(rank)
+    let is_current = positioned_at(model.session, rank).is_some()
+    let fill = if is_current { surface_raised() } else { surface() }
+    let border = if is_current { accent() } else { surface_raised() }
+    let style = v.style(ui.Style {
+        bg: .Some(fill)
+        border: .Some(border)
+        border_w: 2.0
+        radius: 8.0
+        clip_children: true
+    })
+    let line = ui.Box { w: .Fill, h: .Fill, gap: 12.0, align: .Center, style }
+    v.row("slot", line) { mut v =>
+        draw_badge(rank, mut v)
+        let shown = validated.clone() ?? positioned_at(model.session, rank) ?? no_card()
+        if model.session.card(shown) is .Some(card) { draw_row_card(card, images, mut v) }
+    }
+    if validated is .Some(card) { send_hover(card, mut v) }
+}
+
+priv fn no_card() -> rankr.domain.CardId { rankr.domain.CardId { text: "" } }
+
+priv fn draw_badge(rank: rankr.domain.Rank, mut v: ui.View<Msg>) {
+    let style = v.style(ui.Style {
+        color: .Some(rank_color(rank))
+        font: ui.Font.aligned(BADGE_SIZE, 0, .Center)
+    })
+    v.text_box("number", "${rank.number()}", .Fixed(BADGE_WIDTH), .Hug, style)
+}
+
+priv fn draw_row_card(card: rankr.domain.Card, images: Images, mut v: ui.View<Msg>) {
+    draw_picture(images.id_of(card.image), ui.Size.new(THUMB_WIDTH, THUMB_HEIGHT), mut v)
+    v.text("name", card.title, ui.StyleId.none())
+}
+
+/// Reports the pointer resting on the node just closed, so its full card can be shown.
+pub fn send_hover(card: rankr.domain.CardId, mut v: ui.View<Msg>) {
+    v.on_input_masked(ui.InputMask.of(.Move).with(.Leave)) { move event =>
+        match event.kind {
+            .Move => .Send(Msg.Board(.HoverEntered { card: card.clone() }))
+            .Leave => .Send(Msg.Board(.HoverLeft { card: card.clone() }))
+            _ => .Pass
+        }
+    }
+}
+
+/// Forwards pointer drags on the open node while `is_draggable` holds.
+pub fn send_drag(is_draggable: bool, mut v: ui.View<Msg>) {
+    v.on_drag { event =>
+        if is_draggable {
+            .Some(Msg.Board(.Drag {
+                phase: drag_phase(event.kind)
+                at: Pointer { x: event.x, y: event.y }
+            }))
+        } else {
+            .None
+        }
+    }
+}
+
+priv fn drag_phase(kind: ui.DragKind) -> DragPhase {
+    match kind {
+        .Start => .Start
+        .Move => .Move
+        .End => .End
+        .Cancel => .Cancel
+    }
+}

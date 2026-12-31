@@ -1,0 +1,65 @@
+namespace rankr.ui
+
+// Deck list on the left, session list on the right.
+
+priv fn draw_library_home(model: LibraryModel, styles: LibraryStyles, mut v: ui.View<Msg>) {
+    v.row("home", ui.Box { h: .Fill, gap: LIBRARY_GAP }) { mut v =>
+        draw_library_decks(model, styles, mut v)
+        draw_library_sessions(model, styles, mut v)
+    }
+}
+
+priv fn draw_library_decks(model: LibraryModel, styles: LibraryStyles, mut v: ui.View<Msg>) {
+    v.col("decks", ui.Box { h: .Fill, gap: LIBRARY_GAP, style: styles.panel }) { mut v =>
+        v.text("decks-heading", "Decks", styles.heading)
+        v.row("new-deck", ui.Box { gap: LIBRARY_SMALL_GAP }) { mut v =>
+            v.field("deck-title", "New deck title", model.new_deck_title, ui.FieldSpec {}) { move title =>
+                library_msg(.TypeDeckTitle(move title))
+            }
+            v.button_styled("create-deck", "Create deck", styles.primary, library_msg(.CreateDeck))
+        }
+        v.text("session-help", "Title of the next session", styles.muted)
+        v.field("session-title", "Session title", model.session_title, ui.FieldSpec {}) { move title =>
+            library_msg(.TypeSessionTitle(move title))
+        }
+        v.scroll("deck-list", ui.Box { h: .Fill, gap: LIBRARY_SMALL_GAP }) { mut v =>
+            for index in 0..model.decks.len() {
+                draw_library_deck_row(model.decks[index], index, styles, mut v)
+            }
+        }
+    }
+}
+
+priv fn draw_library_deck_row(deck: rankr.domain.Deck, index: u64, styles: LibraryStyles, mut v: ui.View<Msg>) {
+    v.row_ix(index, ui.Box { gap: LIBRARY_SMALL_GAP, align: .Center }) { mut v =>
+        v.text("name", "${deck.title} (${deck.cards.len()} cards)", styles.body)
+        v.space()
+        v.button_styled("edit", "Edit", styles.button, library_msg(.OpenDeck(deck.id.clone())))
+        v.button_styled("play", "Start session", styles.primary, library_msg(.StartSession(deck.id.clone())))
+    }
+}
+
+priv fn draw_library_sessions(model: LibraryModel, styles: LibraryStyles, mut v: ui.View<Msg>) {
+    v.col("sessions", ui.Box { h: .Fill, gap: LIBRARY_GAP, style: styles.panel }) { mut v =>
+        v.text("sessions-heading", "Sessions", styles.heading)
+        v.scroll("session-list", ui.Box { h: .Fill, gap: LIBRARY_SMALL_GAP }) { mut v =>
+            for index in 0..model.sessions.len() {
+                draw_library_session_row(model.sessions[index], index, styles, mut v)
+            }
+        }
+    }
+}
+
+priv fn draw_library_session_row(session: rankr.domain.Session, index: u64, styles: LibraryStyles, mut v: ui.View<Msg>) {
+    v.row_ix(index, ui.Box { gap: LIBRARY_SMALL_GAP, align: .Center }) { mut v =>
+        v.text("name", session.title, styles.body)
+        v.text("progress", library_progress(session), styles.muted)
+        v.space()
+        v.button_styled("resume", "Resume", styles.button, library_msg(.ResumeSession(session.id.clone())))
+    }
+}
+
+priv fn library_progress(session: rankr.domain.Session) -> str {
+    if session.is_finished() { return "finished" }
+    "${session.pile_size()} left to draw"
+}

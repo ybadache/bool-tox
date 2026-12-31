@@ -1,0 +1,9 @@
+/// File adapter for the storage ports. A database would be a sibling package.
+Package {
+    name: "rankr.storage"
+    caps: [.Fs, .Random]
+    deps: [
+        Dep { name: "rankr.domain", caps: [] }
+        Dep { name: "rankr.app", caps: [.Random] }
+    ]
+}

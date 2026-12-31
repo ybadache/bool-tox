@@ -1,0 +1,27 @@
+namespace rankr.app
+
+@derive(Show)
+pub enum StoreError {
+    Unreadable { what: str }
+    Unwritable { what: str }
+}
+
+/// Where decks live. A database or a remote server is another layer of this service.
+pub service DeckRepository {
+    fn all_decks() -> Vec<rankr.domain.Deck> fails { StoreError };
+    fn save_deck(deck: rankr.domain.Deck) fails { StoreError };
+    fn delete_deck(id: rankr.domain.DeckId) fails { StoreError };
+}
+
+pub service SessionRepository {
+    fn all_sessions() -> Vec<rankr.domain.Session> fails { StoreError };
+    fn save_session(session: rankr.domain.Session) fails { StoreError };
+}
+
+/// Card pictures. Images are never deleted, so sessions keep theirs when a deck changes.
+pub service ImageStore {
+    /// Copies the picture at `source_path` into the store.
+    fn import_image(source_path: str) -> rankr.domain.ImageName fails { StoreError };
+    /// The encoded bytes, exactly as imported.
+    fn image_bytes(name: rankr.domain.ImageName) -> Vec<u8> fails { StoreError };
+}

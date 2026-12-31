@@ -1,0 +1,5 @@
+/// Rankr rules. No capabilities and no dependencies: nothing here can reach the outside world.
+Package {
+    name: "rankr.domain"
+    caps: []
+}

@@ -1,0 +1,6 @@
+/// Use cases and the ports they need. Adapters implement the ports; screens call the use cases.
+Package {
+    name: "rankr.app"
+    caps: [.Random]
+    deps: [Dep { name: "rankr.domain", caps: [] }]
+}

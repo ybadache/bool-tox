@@ -1,0 +1,48 @@
+namespace rankr.storage
+
+// One JSON file per record, named after its id.
+
+const EXTENSION: str = ".json"
+
+priv fn write_record(folder: str, id: str, json: str)
+needs { std.sys.Fs } fails { rankr.app.StoreError } {
+    let path = std.path.join(folder, "$id$EXTENSION")
+    try {
+        std.sys.Fs.make_dir_all(folder)?
+        std.sys.Fs.write_atomic(path, std.bytes.of_str(json))?
+    } catch { _ => { fail .Unwritable { what: path.clone() } } }
+}
+
+priv fn delete_record(folder: str, id: str)
+needs { std.sys.Fs } fails { rankr.app.StoreError } {
+    let path = std.path.join(folder, "$id$EXTENSION")
+    try { std.sys.Fs.remove(path)? } catch { _ => { fail .Unwritable { what: path.clone() } } }
+}
+
+/// The contents of every record in `folder`, ordered by file name.
+priv fn read_records(folder: str) -> Vec<str>
+needs { std.sys.Fs } fails { rankr.app.StoreError } {
+    let records: Vec<str> = []
+    if !folder_exists(folder)? { return records }
+    for name in record_names(folder)? {
+        records.push(read_record(std.path.join(folder, name))?)
+    }
+    records
+}
+
+priv fn folder_exists(folder: str) -> bool
+needs { std.sys.Fs } fails { rankr.app.StoreError } {
+    try { std.sys.Fs.exists(folder)? } catch { _ => { fail .Unreadable { what: folder.clone() } } }
+}
+
+priv fn record_names(folder: str) -> Vec<str>
+needs { std.sys.Fs } fails { rankr.app.StoreError } {
+    let entries = std.sys.Fs.list(folder) catch { _ => { fail .Unreadable { what: folder.clone() } } }
+    let names = [entry.name.clone() for entry in entries if entry.name.ends_with(EXTENSION)]
+    names.sort()
+    names
+}
+
+priv fn read_record(path: str) -> str needs { std.sys.Fs } fails { rankr.app.StoreError } {
+    std.sys.Fs.read_text(path) catch { _ => { fail .Unreadable { what: path.clone() } } }
+}

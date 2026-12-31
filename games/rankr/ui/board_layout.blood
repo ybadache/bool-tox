@@ -1,0 +1,57 @@
+namespace rankr.ui
+
+// Fixed geometry of the board. Drop targets are computed from these numbers, so the ranking is
+// laid out from them too.
+
+pub const HEADER_HEIGHT: f32 = 64.0
+pub const LIST_LEFT: f32 = 16.0
+pub const LIST_WIDTH: f32 = 560.0
+pub const LIST_TOP: f32 = HEADER_HEIGHT
+pub const ROW_HEIGHT: f32 = 64.0
+pub const VISIBLE_ROWS: u64 = 11
+const LIST_BOTTOM: f32 = 768.0
+
+/// A drag this close to the top or bottom of the list scrolls it.
+const EDGE_ZONE: f32 = 24.0
+const EDGE_PULL_PIXELS: f32 = 16.0
+
+@derive(Copy)
+pub struct ListScroll {
+    pub first_row: u64 = 0
+    /// Scrolled distance not yet worth a whole row.
+    pub remainder: f32 = 0.0
+}
+
+/// Positive pixels scroll towards the last rank.
+pub fn ListScroll.move_by(mut scroll: ListScroll, pixels: f32, rank_count: u64) {
+    scroll.remainder += pixels
+    let rows = (scroll.remainder / ROW_HEIGHT).to_i64()
+    scroll.remainder -= rows.to_f32() * ROW_HEIGHT
+    let target = scroll.first_row.to_i64() + rows
+    let last = last_first_row(rank_count).to_i64()
+    scroll.first_row = std.num.clamp(target, 0, last).to_u64()
+}
+
+priv fn last_first_row(rank_count: u64) -> u64 {
+    if rank_count > VISIBLE_ROWS { rank_count - VISIBLE_ROWS } else { 0 }
+}
+
+pub fn shown_row_count(rank_count: u64) -> u64 {
+    std.num.min(rank_count, VISIBLE_ROWS)
+}
+
+pub fn rank_under(at: Pointer, scroll: ListScroll, rank_count: u64) -> Option<rankr.domain.Rank> {
+    if at.x < LIST_LEFT || at.x >= LIST_LEFT + LIST_WIDTH { return .None }
+    if at.y < LIST_TOP { return .None }
+    let row = ((at.y - LIST_TOP) / ROW_HEIGHT).to_u64()
+    if row >= shown_row_count(rank_count) { return .None }
+    .Some(rankr.domain.Rank { index: scroll.first_row + row })
+}
+
+/// How far a drag at `at` should scroll the list, zero away from its edges.
+pub fn edge_pull(at: Pointer) -> f32 {
+    if at.x < LIST_LEFT || at.x >= LIST_LEFT + LIST_WIDTH { return 0.0 }
+    if at.y < LIST_TOP + EDGE_ZONE { return -EDGE_PULL_PIXELS }
+    if at.y > LIST_BOTTOM - EDGE_ZONE { return EDGE_PULL_PIXELS }
+    0.0
+}

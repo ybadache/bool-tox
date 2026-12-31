@@ -1,0 +1,19 @@
+namespace rankr.ui
+
+// Pictures already uploaded to the window, by image name. The composition root fills it.
+pub struct Images { priv ids: Map<str, ui.ImageId> }
+
+pub fn Images.new() -> Images { Images { ids: Map.new() } }
+
+pub fn Images.contains(images: Images, name: rankr.domain.ImageName) -> bool {
+    images.ids.contains(name.text)
+}
+
+pub fn Images.insert(mut images: Images, name: rankr.domain.ImageName, id: ui.ImageId) {
+    images.ids.insert(name.text.clone(), id)
+}
+
+/// `ImageId.none()` when the picture is missing or not yet uploaded.
+pub fn Images.id_of(images: Images, name: rankr.domain.ImageName) -> ui.ImageId {
+    images.ids.lookup(name.text) ?? ui.ImageId.none()
+}

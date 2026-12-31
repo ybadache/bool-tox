@@ -1,0 +1,59 @@
+namespace rankr.desktop
+
+// A generated deck, so a first launch has something to play.
+
+const PLACEHOLDER_DECK_TITLE: str = "Placeholder deck"
+const PLACEHOLDER_CARDS: u64 = 8
+const PICTURE_WIDTH: u32 = 320
+const PICTURE_HEIGHT: u32 = 400
+const BYTES_PER_PIXEL: u64 = 4
+const BAND_HEIGHT: u64 = 40
+
+priv fn seed_placeholder_deck(root: str)
+needs { rankr.app.DeckRepository, rankr.app.ImageStore, std.sys.Fs, std.sys.Random }
+fails { rankr.app.StoreError } {
+    if !rankr.app.DeckRepository.all_decks()?.is_empty() { return }
+    try {
+        let deck = rankr.app.create_deck(PLACEHOLDER_DECK_TITLE)?
+        for number in 1..=PLACEHOLDER_CARDS {
+            rankr.app.add_card(mut deck, placeholder_card(root, number)?)?
+        }
+    } catch {
+        rankr.app.DraftError.MissingTitle => {
+            fail rankr.app.StoreError.Unwritable { what: PLACEHOLDER_DECK_TITLE.clone() }
+        }
+        e => fail e
+    }
+}
+
+priv fn placeholder_card(root: str, number: u64) -> rankr.app.CardDraft
+needs { rankr.app.ImageStore, std.sys.Fs } fails { rankr.app.StoreError } {
+    let path = std.path.join(root, "placeholder.png")
+    try {
+        std.sys.Fs.make_dir_all(root)?
+        std.sys.Fs.write_atomic(path, placeholder_picture(number)?)?
+    } catch { _ => { fail .Unwritable { what: path.clone() } } }
+    let picture = rankr.app.ImageStore.import_image(path)?
+    try { std.sys.Fs.remove(path)? } catch { _ => { fail .Unwritable { what: path.clone() } } }
+    rankr.app.CardDraft {
+        title: "Placeholder $number"
+        description: "Stand-in text for card $number."
+        image: picture
+    }
+}
+
+/// Horizontal bands in a colour that depends on the card number.
+priv fn placeholder_picture(number: u64) -> Vec<u8> fails { image.Error } {
+    let pixels: Vec<u8> = []
+    let width = PICTURE_WIDTH.to_u64()
+    for y in 0..PICTURE_HEIGHT.to_u64() {
+        let shade: u64 = if (y / BAND_HEIGHT) % 2 == 0 { 0 } else { 30 }
+        for _ in 0..width {
+            pixels.push(((number * 67) % 180 + shade).to_u8())
+            pixels.push(((number * 131) % 180 + shade).to_u8())
+            pixels.push(((number * 197) % 180 + shade).to_u8())
+            pixels.push(255)
+        }
+    }
+    image.png_encode(image.Image { w: PICTURE_WIDTH, h: PICTURE_HEIGHT, pixels })?
+}
