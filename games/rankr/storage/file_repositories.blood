@@ -38,4 +38,8 @@ needs { std.sys.Fs } {
     fn save_session(session: rankr.domain.Session) fails { rankr.app.StoreError } {
         write_record(std.path.join(root, SESSIONS), session.id.text, std.json.encode(session))?
     }
+
+    fn delete_session(id: rankr.domain.SessionId) fails { rankr.app.StoreError } {
+        delete_record(std.path.join(root, SESSIONS), id.text)?
+    }
 }

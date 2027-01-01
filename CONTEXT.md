@@ -50,7 +50,7 @@ Paths are under `games/rankr/`.
 
 - Files written by an older version are read back with the current types. Before changing a saved type, try loading an existing file.
 - One unreadable record fails the whole load, and the app then does not start (`storage/file_repositories.blood:6`, `desktop/main.blood:29`).
-- Pictures are never deleted, so old sessions keep theirs (`app/ports.blood:22`).
+- Pictures are never deleted, so old sessions keep theirs (`app/ports.blood:23`).
 
 ## Check
 

@@ -16,6 +16,7 @@ pub struct LibraryStyles {
     pub danger: ui.StyleId
     pub button: ui.StyleId
     pub primary: ui.StyleId
+    pub destructive: ui.StyleId
 }
 
 pub fn LibraryStyles.declare(mut v: ui.View<Msg>) -> LibraryStyles {
@@ -28,6 +29,7 @@ pub fn LibraryStyles.declare(mut v: ui.View<Msg>) -> LibraryStyles {
         danger: v.style(ui.Style { color: .Some(danger()) })
         button: v.style(library_button(surface_raised()))
         primary: v.style(library_button(accent()))
+        destructive: v.style(library_button(danger()))
     }
 }
 

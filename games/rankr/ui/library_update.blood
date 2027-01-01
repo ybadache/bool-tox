@@ -8,6 +8,10 @@ pub enum LibraryMsg {
     TypeSessionTitle { title: str }
     StartSession { deck: rankr.domain.DeckId }
     ResumeSession { id: rankr.domain.SessionId }
+    /// Asks for confirmation; nothing is deleted until `DeleteSession`.
+    AskDeleteSession { id: rankr.domain.SessionId }
+    KeepSession
+    DeleteSession { id: rankr.domain.SessionId }
     OpenDeck { id: rankr.domain.DeckId }
     CloseDeck
     TypeCardTitle { title: str }
@@ -49,6 +53,9 @@ fails { rankr.app.StoreError, rankr.app.DraftError, rankr.domain.RuleError } {
     match move msg {
         .StartSession { deck } => return model.start(deck)?
         .ResumeSession { id } => return model.session_with(id)
+        .AskDeleteSession { id } => model.doomed_session = .Some(move id)
+        .KeepSession => model.doomed_session = .None
+        .DeleteSession { id } => model.delete_session(id)?
         .TypeSessionTitle { title } => model.session_title = move title
         .TypeDeckTitle { title } => model.new_deck_title = move title
         .CreateDeck => model.create()?
@@ -165,6 +172,14 @@ fails { rankr.app.StoreError, rankr.app.DraftError, rankr.domain.RuleError } {
         }
     }
     .None
+}
+
+priv fn LibraryModel.delete_session(mut model: LibraryModel, id: rankr.domain.SessionId)
+needs { rankr.app.SessionRepository }
+fails { rankr.app.StoreError } {
+    model.doomed_session = .None
+    rankr.app.SessionRepository.delete_session(id)?
+    model.sessions = [session.clone() for session in model.sessions if session.id != id]
 }
 
 priv fn LibraryModel.session_with(model: LibraryModel, id: rankr.domain.SessionId) -> Option<rankr.domain.Session> {

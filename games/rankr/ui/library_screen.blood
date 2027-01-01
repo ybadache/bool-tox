@@ -6,6 +6,7 @@ pub struct LibraryModel {
     pub notice: str
     priv decks: Vec<rankr.domain.Deck>
     priv sessions: Vec<rankr.domain.Session>
+    priv doomed_session: Option<rankr.domain.SessionId>
     priv editor: Option<LibraryEditor>
     priv new_deck_title: str
     priv session_title: str
@@ -18,6 +19,7 @@ fails { rankr.app.StoreError } {
         notice: ""
         decks: rankr.app.DeckRepository.all_decks()?
         sessions: rankr.app.SessionRepository.all_sessions()?
+        doomed_session: .None
         editor: .None
         new_deck_title: ""
         session_title: ""
@@ -26,6 +28,7 @@ fails { rankr.app.StoreError } {
 
 pub fn LibraryModel.reload(mut model: LibraryModel)
 needs { rankr.app.DeckRepository, rankr.app.SessionRepository } {
+    model.doomed_session = .None
     try {
         model.decks = rankr.app.DeckRepository.all_decks()?
         model.sessions = rankr.app.SessionRepository.all_sessions()?

@@ -44,18 +44,37 @@ priv fn draw_library_sessions(model: LibraryModel, styles: LibraryStyles, mut v:
         v.text("sessions-heading", "Sessions", styles.heading)
         v.scroll("session-list", ui.Box { h: .Fill, gap: LIBRARY_SMALL_GAP }) { mut v =>
             for index in 0..model.sessions.len() {
-                draw_library_session_row(model.sessions[index], index, styles, mut v)
+                let doomed = match model.doomed_session {
+                    .Some(id) => id == model.sessions[index].id
+                    .None => false
+                }
+                draw_library_session_row(model.sessions[index], index, doomed, styles, mut v)
             }
         }
     }
 }
 
-priv fn draw_library_session_row(session: rankr.domain.Session, index: u64, styles: LibraryStyles, mut v: ui.View<Msg>) {
+priv fn draw_library_session_row(
+    session: rankr.domain.Session,
+    index: u64,
+    doomed: bool,
+    styles: LibraryStyles,
+    mut v: ui.View<Msg>,
+) {
     v.row_ix(index, ui.Box { gap: LIBRARY_SMALL_GAP, align: .Center }) { mut v =>
         v.text("name", session.title, styles.body)
         v.text("progress", library_progress(session), styles.muted)
         v.space()
-        v.button_styled("resume", "Resume", styles.button, library_msg(.ResumeSession(session.id.clone())))
+        if doomed {
+            v.text("confirm-question", "Delete for good?", styles.danger)
+            v.button_styled("keep", "Cancel", styles.button, library_msg(.KeepSession))
+            v.button_styled("confirm-delete", "Delete", styles.destructive, library_msg(.DeleteSession(session.id.clone())))
+        } else {
+            v.button_styled("resume", "Resume", styles.button, library_msg(.ResumeSession(session.id.clone())))
+            if !session.is_finished() {
+                v.button_styled("delete", "Delete", styles.button, library_msg(.AskDeleteSession(session.id.clone())))
+            }
+        }
     }
 }
 

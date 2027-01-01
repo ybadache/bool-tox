@@ -50,6 +50,14 @@ test "a session is reloaded exactly as saved" {
     }
 }
 
+test "a deleted session is gone" {
+    provide { std.sys.MemFs, rankr.app.SessionRepository.Files("/data") } {
+        rankr.app.SessionRepository.save_session(sample_session()?)?
+        rankr.app.SessionRepository.delete_session(rankr.domain.SessionId { text: "9" })?
+        assert rankr.app.SessionRepository.all_sessions()?.is_empty()
+    }
+}
+
 test "an imported picture keeps its bytes" {
     provide { std.sys.MemFs, rankr.app.ImageStore.Files("/data") } {
         std.sys.Fs.write("/picture.png", b"pixels")?

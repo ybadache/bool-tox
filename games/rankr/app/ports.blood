@@ -16,6 +16,7 @@ pub service DeckRepository {
 pub service SessionRepository {
     fn all_sessions() -> Vec<rankr.domain.Session> fails { StoreError };
     fn save_session(session: rankr.domain.Session) fails { StoreError };
+    fn delete_session(id: rankr.domain.SessionId) fails { StoreError };
 }
 
 /// Card pictures. Images are never deleted, so sessions keep theirs when a deck changes.

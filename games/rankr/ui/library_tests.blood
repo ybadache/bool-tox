@@ -35,6 +35,10 @@ priv layer rankr.app.SessionRepository.LibraryMemory: rankr.app.SessionRepositor
     fn save_session(session: rankr.domain.Session) {
         shelf.with_mutex { mut sessions => sessions.push(session.clone()) }
     }
+
+    fn delete_session(id: rankr.domain.SessionId) {
+        shelf.with_mutex { mut sessions => sessions = [other.clone() for other in sessions if other.id != id] }
+    }
 }
 
 priv layer rankr.app.ImageStore.LibraryMemory: rankr.app.ImageStore {
@@ -131,6 +135,28 @@ test "library: starting a session hands it to the shell" {
         let _ = library_send(mut model, .TypeSessionTitle("Friday"))
         let deck = model.decks[0].id.clone()
         assert library_send(mut model, .StartSession(move deck)).is_some()
+    }
+}
+
+test "library: a session is deleted only once confirmed" {
+    provide {
+        rankr.app.DeckRepository.LibraryMemory, rankr.app.SessionRepository.LibraryMemory,
+        rankr.app.ImageStore.LibraryMemory, std.sys.Random.Live, ui.desktop.Host.Memory
+    } {
+        let model = library_with_card()?
+        let _ = library_send(mut model, .CloseDeck)
+        let _ = library_send(mut model, .TypeSessionTitle("Friday"))
+        let deck = model.decks[0].id.clone()
+        let _ = library_send(mut model, .StartSession(move deck))
+        model.reload()
+        let id = model.sessions[0].id.clone()
+        let _ = library_send(mut model, .AskDeleteSession(id.clone()))
+        let _ = library_send(mut model, .KeepSession)
+        assert rankr.app.SessionRepository.all_sessions()?.len() == 1
+        let _ = library_send(mut model, .AskDeleteSession(id.clone()))
+        let _ = library_send(mut model, .DeleteSession(move id))
+        assert model.sessions.is_empty()
+        assert rankr.app.SessionRepository.all_sessions()?.is_empty()
     }
 }
 

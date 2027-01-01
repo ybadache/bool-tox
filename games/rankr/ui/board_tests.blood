@@ -3,6 +3,7 @@ namespace rankr.ui
 priv layer BoardTestSessions: rankr.app.SessionRepository {
     fn all_sessions() -> Vec<rankr.domain.Session> { [] }
     fn save_session(session: rankr.domain.Session) {}
+    fn delete_session(id: rankr.domain.SessionId) {}
 }
 
 priv fn board_card(number: u64) -> rankr.domain.Card {
