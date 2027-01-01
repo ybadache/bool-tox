@@ -1,0 +1,41 @@
+namespace rankr.app
+
+// Running a session. Every change goes through a `Command`, which is plain data, so another
+// screen could send the same commands over a connection.
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum Command {
+    Draw
+    Position { rank: rankr.domain.Rank }
+    TakeBack
+    Validate
+    Undo
+}
+
+pub fn start_session(title: str, deck: rankr.domain.Deck) -> rankr.domain.Session
+needs { SessionRepository, std.sys.Random }
+fails { DraftError, StoreError, rankr.domain.RuleError } {
+    require_session_title(title)?
+    let id = rankr.domain.SessionId { text: new_id()? }
+    let seed = random_number()?
+    let session = rankr.domain.Session.start(id, title.trim().clone(), deck, seed)?
+    SessionRepository.save_session(session)?
+    session
+}
+
+/// Applies the command and saves, so a session can be resumed exactly where it stopped.
+pub fn play(mut session: rankr.domain.Session, command: Command)
+needs { SessionRepository } fails { StoreError, rankr.domain.RuleError } {
+    match command {
+        .Draw => session.draw_card()?
+        .Position { rank } => session.position_card(rank)?
+        .TakeBack => session.take_back()?
+        .Validate => session.validate_card()?
+        .Undo => session.undo_last()?
+    }
+    SessionRepository.save_session(session)?
+}
+
+priv fn require_session_title(title: str) fails { DraftError } {
+    if title.trim().is_empty() { fail .MissingTitle }
+}

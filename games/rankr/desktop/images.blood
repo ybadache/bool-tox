@@ -1,0 +1,40 @@
+namespace rankr.desktop
+
+/// Pictures are shrunk to this before upload; a card is never drawn larger.
+const LONGEST_SIDE: u32 = 640
+
+/// Uploads the pictures the current screen needs and has not uploaded yet.
+priv fn upload_new_images(
+    mut runner: ui.app.Runner<ui.app.Main, rankr.ui.Msg>,
+    mut model: rankr.ui.Model,
+) needs { rankr.app.ImageStore, std.sys.Stdio, ui.WindowHost } {
+    let missing = [name.clone() for name in model.image_names() if !model.images.contains(name)]
+    if missing.is_empty() { return }
+    let _ = runner.with_window(ui.app.MAIN) { window =>
+        for name in missing { model.images.insert(name, upload(mut window, name)) }
+    }
+    runner.invalidate(ui.app.MAIN)
+}
+
+/// A missing or unreadable picture becomes `ImageId.none()`, so it is not retried every frame.
+priv fn upload(mut window: ui.Window, name: rankr.domain.ImageName) -> ui.ImageId
+needs { rankr.app.ImageStore, std.sys.Stdio, ui.WindowHost } {
+    try {
+        let picture = decode_shrunk(rankr.app.ImageStore.image_bytes(name)?)?
+        window.upload_image(picture.pixels, picture.w.to_u64(), picture.h.to_u64())
+    } catch { _ => report_missing(name.text) }
+}
+
+priv fn report_missing(what: str) -> ui.ImageId needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("rankr: could not show picture $what")
+    ui.ImageId.none()
+}
+
+priv fn decode_shrunk(bytes: [u8]) -> image.Image fails { image.Error } {
+    let picture = image.decode(bytes, image.Caps.default())?
+    let longest = std.num.max(picture.w, picture.h)
+    if longest <= LONGEST_SIDE { return picture }
+    let width = std.num.max(picture.w * LONGEST_SIDE / longest, 1)
+    let height = std.num.max(picture.h * LONGEST_SIDE / longest, 1)
+    image.resample(picture, width, height, .Lanczos)?
+}

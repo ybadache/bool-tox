@@ -1,0 +1,70 @@
+namespace rankr.ui
+
+// What the game master is typing. Pure data, no use cases.
+
+pub struct LibraryCardForm {
+    pub editing: Option<rankr.domain.CardId>
+    pub title: str
+    pub lines: Vec<str>
+    pub image: rankr.domain.ImageName
+}
+
+pub fn LibraryCardForm.blank() -> LibraryCardForm {
+    LibraryCardForm {
+        editing: .None
+        title: ""
+        lines: [""]
+        image: rankr.domain.ImageName { text: "" }
+    }
+}
+
+pub fn LibraryCardForm.of(card: rankr.domain.Card) -> LibraryCardForm {
+    LibraryCardForm {
+        editing: .Some(card.id.clone())
+        title: card.title.clone()
+        lines: [line.clone() for line in card.description.split("\n")]
+        image: card.image.clone()
+    }
+}
+
+/// Blank lines typed at the end are not part of the description.
+pub fn LibraryCardForm.description(form: LibraryCardForm) -> str {
+    std.text.join([line.clone() for line in form.lines], "\n").trim().clone()
+}
+
+pub fn LibraryCardForm.set_line(mut form: LibraryCardForm, index: u64, move text: str) {
+    if index < form.lines.len() {
+        form.lines[index] = move text
+    }
+}
+
+pub fn LibraryCardForm.draft(form: LibraryCardForm) -> rankr.app.CardDraft {
+    rankr.app.CardDraft {
+        title: form.title.clone()
+        description: form.description()
+        image: form.image.clone()
+    }
+}
+
+pub struct LibraryEditor {
+    pub deck: rankr.domain.Deck
+    pub form: LibraryCardForm
+}
+
+pub fn LibraryEditor.open(move deck: rankr.domain.Deck) -> LibraryEditor {
+    LibraryEditor { deck, form: LibraryCardForm.blank() }
+}
+
+pub fn LibraryEditor.edit_card(mut editor: LibraryEditor, id: rankr.domain.CardId) {
+    for card in editor.deck.cards {
+        if card.id == id { editor.form = LibraryCardForm.of(card) }
+    }
+}
+
+pub fn LibraryEditor.image_names(editor: LibraryEditor) -> Vec<rankr.domain.ImageName> {
+    let names = [card.image.clone() for card in editor.deck.cards if !card.image.text.is_empty()]
+    if !editor.form.image.text.is_empty() {
+        names.push(editor.form.image.clone())
+    }
+    names
+}

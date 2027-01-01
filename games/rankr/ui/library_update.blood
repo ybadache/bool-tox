@@ -1,0 +1,175 @@
+namespace rankr.ui
+
+// Turns library messages into use-case calls.
+
+pub enum LibraryMsg {
+    TypeDeckTitle { title: str }
+    CreateDeck
+    TypeSessionTitle { title: str }
+    StartSession { deck: rankr.domain.DeckId }
+    ResumeSession { id: rankr.domain.SessionId }
+    OpenDeck { id: rankr.domain.DeckId }
+    CloseDeck
+    TypeCardTitle { title: str }
+    TypeCardLine { index: u64, text: str }
+    AddCardLine
+    ChooseImage
+    SaveCard
+    ClearCard
+    EditCard { id: rankr.domain.CardId }
+    RemoveCard { id: rankr.domain.CardId }
+}
+
+const LIBRARY_IMAGE_EXTENSIONS: [str; 5] = ["png", "jpg", "jpeg", "webp", "gif"]
+
+/// Returns the session to put on the board, if the message asked for one.
+pub fn update_library(mut model: LibraryModel, move msg: LibraryMsg) -> Option<rankr.domain.Session>
+needs {
+    rankr.app.DeckRepository, rankr.app.SessionRepository, rankr.app.ImageStore,
+    std.sys.Random, ui.desktop.Host
+} {
+    model.notice = ""
+    try {
+        model.handle(move msg)?
+    } catch {
+        rankr.app.DraftError.MissingTitle => { model.notice = "A title is required"; .None }
+        rankr.app.StoreError.Unreadable { what } => { model.notice = "Could not read ${what}"; .None }
+        rankr.app.StoreError.Unwritable { what } => { model.notice = "Could not write ${what}"; .None }
+        rankr.domain.RuleError.EmptyDeck => { model.notice = "Add a card to this deck first"; .None }
+        e => { model.notice = "That action is not possible: ${e}"; .None }
+    }
+}
+
+priv fn LibraryModel.handle(mut model: LibraryModel, move msg: LibraryMsg) -> Option<rankr.domain.Session>
+needs {
+    rankr.app.DeckRepository, rankr.app.SessionRepository, rankr.app.ImageStore,
+    std.sys.Random, ui.desktop.Host
+}
+fails { rankr.app.StoreError, rankr.app.DraftError, rankr.domain.RuleError } {
+    match move msg {
+        .StartSession { deck } => return model.start(deck)?
+        .ResumeSession { id } => return model.session_with(id)
+        .TypeSessionTitle { title } => model.session_title = move title
+        .TypeDeckTitle { title } => model.new_deck_title = move title
+        .CreateDeck => model.create()?
+        .OpenDeck { id } => model.open_deck(id)
+        .CloseDeck => model.close_deck()
+        other => model.handle_card(move other)
+    }
+    .None
+}
+
+priv fn LibraryModel.handle_card(mut model: LibraryModel, move msg: LibraryMsg)
+needs { rankr.app.DeckRepository, rankr.app.ImageStore, std.sys.Random, ui.desktop.Host } {
+    match std.mem.replace(mut model.editor, .None) {
+        .Some(taken) => {
+            let editor = move taken
+            model.notice = editor.perform(move msg)
+            model.editor = .Some(move editor)
+        }
+        .None => {}
+    }
+}
+
+/// The result is the problem to show, empty when there is none.
+priv fn LibraryEditor.perform(mut editor: LibraryEditor, move msg: LibraryMsg) -> str
+needs { rankr.app.DeckRepository, rankr.app.ImageStore, std.sys.Random, ui.desktop.Host } {
+    try {
+        editor.apply(move msg)?
+        ""
+    } catch {
+        rankr.app.DraftError.MissingTitle => "A title is required"
+        rankr.app.StoreError.Unreadable { what } => "Could not read ${what}"
+        rankr.app.StoreError.Unwritable { what } => "Could not write ${what}"
+        e => "The image could not be chosen: ${e}"
+    }
+}
+
+priv fn LibraryEditor.apply(mut editor: LibraryEditor, move msg: LibraryMsg)
+needs { rankr.app.DeckRepository, rankr.app.ImageStore, std.sys.Random, ui.desktop.Host }
+fails { rankr.app.StoreError, rankr.app.DraftError, ui.desktop.Error } {
+    match move msg {
+        .TypeCardTitle { title } => editor.form.title = move title
+        .TypeCardLine { index, text } => editor.form.set_line(index, move text)
+        .AddCardLine => editor.form.lines.push("")
+        .ChooseImage => editor.choose_image()?
+        .SaveCard => editor.save_card()?
+        .ClearCard => editor.form = LibraryCardForm.blank()
+        .EditCard { id } => editor.edit_card(id)
+        .RemoveCard { id } => editor.remove(id)?
+        _ => {}
+    }
+}
+
+priv fn LibraryEditor.choose_image(mut editor: LibraryEditor)
+needs { rankr.app.ImageStore, ui.desktop.Host }
+fails { rankr.app.StoreError, ui.desktop.Error } {
+    let options = ui.desktop.OpenFileOptions {
+        title: .Some("Choose a card image")
+        allowed_extensions: [extension.clone() for extension in LIBRARY_IMAGE_EXTENSIONS]
+    }
+    if ui.desktop.open_files(options)? is .Some(paths) && !paths.is_empty() {
+        editor.form.image = rankr.app.ImageStore.import_image(paths[0])?
+    }
+}
+
+priv fn LibraryEditor.save_card(mut editor: LibraryEditor)
+needs { rankr.app.DeckRepository, std.sys.Random }
+fails { rankr.app.StoreError, rankr.app.DraftError } {
+    let draft = editor.form.draft()
+    match editor.form.editing.clone() {
+        .Some(id) => rankr.app.update_card(mut editor.deck, id, draft)?
+        .None => rankr.app.add_card(mut editor.deck, draft)?
+    }
+    editor.form = LibraryCardForm.blank()
+}
+
+priv fn LibraryEditor.remove(mut editor: LibraryEditor, id: rankr.domain.CardId)
+needs { rankr.app.DeckRepository }
+fails { rankr.app.StoreError } {
+    rankr.app.remove_card(mut editor.deck, id)?
+    if editor.form.editing is .Some(editing) && editing == id {
+        editor.form = LibraryCardForm.blank()
+    }
+}
+
+priv fn LibraryModel.create(mut model: LibraryModel)
+needs { rankr.app.DeckRepository, std.sys.Random }
+fails { rankr.app.StoreError, rankr.app.DraftError } {
+    let deck = rankr.app.create_deck(model.new_deck_title)?
+    model.new_deck_title = ""
+    model.decks.push(deck.clone())
+    model.editor = .Some(LibraryEditor.open(move deck))
+}
+
+priv fn LibraryModel.open_deck(mut model: LibraryModel, id: rankr.domain.DeckId) {
+    for deck in model.decks {
+        if deck.id == id { model.editor = .Some(LibraryEditor.open(deck.clone())) }
+    }
+}
+
+priv fn LibraryModel.close_deck(mut model: LibraryModel)
+needs { rankr.app.DeckRepository, rankr.app.SessionRepository } {
+    model.editor = .None
+    model.reload()
+}
+
+priv fn LibraryModel.start(mut model: LibraryModel, id: rankr.domain.DeckId) -> Option<rankr.domain.Session>
+needs { rankr.app.SessionRepository, std.sys.Random }
+fails { rankr.app.StoreError, rankr.app.DraftError, rankr.domain.RuleError } {
+    for deck in model.decks {
+        if deck.id == id {
+            let session = rankr.app.start_session(model.session_title, deck)?
+            model.session_title = ""
+            return .Some(move session)
+        }
+    }
+    .None
+}
+
+priv fn LibraryModel.session_with(model: LibraryModel, id: rankr.domain.SessionId) -> Option<rankr.domain.Session> {
+    for session in model.sessions {
+        if session.id == id { return .Some(session.clone()) }
+    }
+    .None
+}

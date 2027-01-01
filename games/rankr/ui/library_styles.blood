@@ -1,0 +1,42 @@
+namespace rankr.ui
+
+const LIBRARY_GAP: f32 = 12.0
+const LIBRARY_SMALL_GAP: f32 = 6.0
+const LIBRARY_PADDING: f32 = 16.0
+const LIBRARY_RADIUS: f32 = 8.0
+const LIBRARY_HEADING_POINTS: f32 = 22.0
+
+@derive(Copy)
+pub struct LibraryStyles {
+    pub page: ui.StyleId
+    pub panel: ui.StyleId
+    pub heading: ui.StyleId
+    pub body: ui.StyleId
+    pub muted: ui.StyleId
+    pub danger: ui.StyleId
+    pub button: ui.StyleId
+    pub primary: ui.StyleId
+}
+
+pub fn LibraryStyles.declare(mut v: ui.View<Msg>) -> LibraryStyles {
+    LibraryStyles {
+        page: v.style(ui.Style { bg: .Some(background()), pad: ui.Insets.all(LIBRARY_PADDING) })
+        panel: v.style(ui.Style { bg: .Some(surface()), pad: ui.Insets.all(LIBRARY_PADDING), radius: LIBRARY_RADIUS })
+        heading: v.style(ui.Style { color: .Some(text_primary()), font: ui.Font.sized(LIBRARY_HEADING_POINTS, 0) })
+        body: v.style(ui.Style { color: .Some(text_primary()) })
+        muted: v.style(ui.Style { color: .Some(text_muted()) })
+        danger: v.style(ui.Style { color: .Some(danger()) })
+        button: v.style(library_button(surface_raised()))
+        primary: v.style(library_button(accent()))
+    }
+}
+
+priv fn library_button(fill: ui.Color) -> ui.Style {
+    ui.Style {
+        bg: .Some(fill)
+        hover_bg: .Some(ui.Color.over_srgb(fill, text_primary(), 0.1))
+        color: .Some(text_primary())
+        pad: ui.Insets.xy(12.0, 6.0)
+        radius: LIBRARY_RADIUS
+    }
+}

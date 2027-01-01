@@ -1,0 +1,41 @@
+namespace rankr.storage
+
+const DECKS: str = "decks"
+const SESSIONS: str = "sessions"
+
+pub layer rankr.app.DeckRepository.Files(root: str): rankr.app.DeckRepository needs { std.sys.Fs } {
+    fn all_decks() -> Vec<rankr.domain.Deck> fails { rankr.app.StoreError } {
+        let folder = std.path.join(root, DECKS)
+        let decks: Vec<rankr.domain.Deck> = []
+        for json in read_records(folder)? {
+            try { decks.push(std.json.decode<rankr.domain.Deck>(json)?) }
+            catch { _ => { fail .Unreadable { what: folder.clone() } } }
+        }
+        decks
+    }
+
+    fn save_deck(deck: rankr.domain.Deck) fails { rankr.app.StoreError } {
+        write_record(std.path.join(root, DECKS), deck.id.text, std.json.encode(deck))?
+    }
+
+    fn delete_deck(id: rankr.domain.DeckId) fails { rankr.app.StoreError } {
+        delete_record(std.path.join(root, DECKS), id.text)?
+    }
+}
+
+pub layer rankr.app.SessionRepository.Files(root: str): rankr.app.SessionRepository
+needs { std.sys.Fs } {
+    fn all_sessions() -> Vec<rankr.domain.Session> fails { rankr.app.StoreError } {
+        let folder = std.path.join(root, SESSIONS)
+        let sessions: Vec<rankr.domain.Session> = []
+        for json in read_records(folder)? {
+            try { sessions.push(std.json.decode<rankr.domain.Session>(json)?) }
+            catch { _ => { fail .Unreadable { what: folder.clone() } } }
+        }
+        sessions
+    }
+
+    fn save_session(session: rankr.domain.Session) fails { rankr.app.StoreError } {
+        write_record(std.path.join(root, SESSIONS), session.id.text, std.json.encode(session))?
+    }
+}

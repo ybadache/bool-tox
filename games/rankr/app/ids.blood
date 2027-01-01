@@ -1,0 +1,10 @@
+namespace rankr.app
+
+priv fn new_id() -> str needs { std.sys.Random } fails { StoreError } {
+    "${random_number()?}"
+}
+
+priv fn random_number() -> u64 needs { std.sys.Random } fails { StoreError } {
+    let bound: u64 = std.u64.MAX
+    std.rand.below(bound) catch { _ => { fail .Unreadable { what: "system randomness" } } }
+}

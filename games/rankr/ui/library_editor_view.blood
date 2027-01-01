@@ -1,0 +1,71 @@
+namespace rankr.ui
+
+// One deck: its cards on the left, the card being written on the right.
+
+const LIBRARY_THUMB_SIDE: f32 = 48.0
+const LIBRARY_PREVIEW_SIDE: f32 = 200.0
+
+priv fn draw_library_editor(editor: LibraryEditor, images: Images, styles: LibraryStyles, mut v: ui.View<Msg>) {
+    v.row("editor-header", ui.Box { gap: LIBRARY_GAP, align: .Center }) { mut v =>
+        v.button_styled("back", "Back", styles.button, library_msg(.CloseDeck))
+        v.text("deck-name", editor.deck.title, styles.heading)
+    }
+    v.row("editor", ui.Box { h: .Fill, gap: LIBRARY_GAP }) { mut v =>
+        draw_library_cards(editor.deck, images, styles, mut v)
+        draw_library_form(editor.form, images, styles, mut v)
+    }
+}
+
+priv fn draw_library_cards(deck: rankr.domain.Deck, images: Images, styles: LibraryStyles, mut v: ui.View<Msg>) {
+    v.scroll("cards", ui.Box { h: .Fill, gap: LIBRARY_SMALL_GAP, style: styles.panel }) { mut v =>
+        for index in 0..deck.cards.len() {
+            draw_library_card_row(deck.cards[index], index, images, styles, mut v)
+        }
+    }
+}
+
+priv fn draw_library_card_row(card: rankr.domain.Card, index: u64, images: Images, styles: LibraryStyles, mut v: ui.View<Msg>) {
+    v.row_ix(index, ui.Box { gap: LIBRARY_SMALL_GAP, align: .Center }) { mut v =>
+        let size = ui.Size.new(LIBRARY_THUMB_SIDE, LIBRARY_THUMB_SIDE)
+        v.image("thumb", size, images.id_of(card.image))
+        v.text("title", card.title, styles.body)
+        v.space()
+        v.button_styled("edit", "Edit", styles.button, library_msg(.EditCard(card.id.clone())))
+        v.button_styled("remove", "Remove", styles.button, library_msg(.RemoveCard(card.id.clone())))
+    }
+}
+
+priv fn draw_library_form(form: LibraryCardForm, images: Images, styles: LibraryStyles, mut v: ui.View<Msg>) {
+    v.scroll("form", ui.Box { h: .Fill, gap: LIBRARY_SMALL_GAP, style: styles.panel }) { mut v =>
+        v.text("form-heading", library_form_heading(form), styles.heading)
+        v.field("card-title", "Card title", form.title, ui.FieldSpec {}) { move title =>
+            library_msg(.TypeCardTitle(move title))
+        }
+        draw_library_description(form, styles, mut v)
+        v.image("preview", ui.Size.new(LIBRARY_PREVIEW_SIDE, LIBRARY_PREVIEW_SIDE), images.id_of(form.image))
+        v.button_styled("choose-image", "Choose image…", styles.button, library_msg(.ChooseImage))
+        v.row("form-actions", ui.Box { gap: LIBRARY_SMALL_GAP }) { mut v =>
+            v.button_styled("save", "Save card", styles.primary, library_msg(.SaveCard))
+            v.button_styled("clear", "Clear", styles.button, library_msg(.ClearCard))
+        }
+    }
+}
+
+priv fn draw_library_description(form: LibraryCardForm, styles: LibraryStyles, mut v: ui.View<Msg>) {
+    v.text("description-help", "Description, one line per field", styles.muted)
+    v.col("description", ui.Box { gap: LIBRARY_SMALL_GAP }) { mut v =>
+        for index in 0..form.lines.len() {
+            v.row_ix(index, ui.Box {}) { mut v =>
+                v.field("line", "Description line", form.lines[index], ui.FieldSpec {}) { move text =>
+                    library_msg(.TypeCardLine { index, text: move text })
+                }
+            }
+        }
+    }
+    v.button_styled("add-line", "Add line", styles.button, library_msg(.AddCardLine))
+}
+
+priv fn library_form_heading(form: LibraryCardForm) -> str {
+    if form.editing.is_some() { return "Edit card" }
+    "New card"
+}

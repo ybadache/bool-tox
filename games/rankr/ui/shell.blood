@@ -1,0 +1,66 @@
+namespace rankr.ui
+
+// Switches between the library and the board and reports errors.
+
+pub enum Msg {
+    Library(LibraryMsg)
+    Board(BoardMsg)
+}
+
+pub struct Model {
+    pub library: LibraryModel
+    pub board: Option<BoardModel>
+    pub images: Images
+}
+
+pub fn Model.load() -> Model
+needs { rankr.app.DeckRepository, rankr.app.SessionRepository }
+fails { rankr.app.StoreError } {
+    Model { library: LibraryModel.load()?, board: .None, images: Images.new() }
+}
+
+/// Every picture the current screen may show.
+pub fn Model.image_names(model: Model) -> Vec<rankr.domain.ImageName> {
+    match model.board {
+        .Some(board) => board.image_names()
+        .None => model.library.image_names()
+    }
+}
+
+pub fn Model.draw(model: Model, mut v: ui.View<Msg>) {
+    match model.board {
+        .Some(board) => draw_board(board, model.images, mut v)
+        .None => draw_library(model.library, model.images, mut v)
+    }
+}
+
+/// Each screen reports its own errors, so nothing fails here.
+pub fn Model.update(mut model: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>)
+needs {
+    rankr.app.DeckRepository, rankr.app.SessionRepository, rankr.app.ImageStore,
+    std.sys.Random, ui.desktop.Host
+} {
+    match move msg {
+        .Library(library_msg) => {
+            if update_library(mut model.library, move library_msg) is .Some(session) {
+                model.board = .Some(BoardModel.open(move session))
+            }
+        }
+        .Board(board_msg) => model.forward_to_board(move board_msg, mut cmds)
+    }
+}
+
+priv fn Model.forward_to_board(mut model: Model, move msg: BoardMsg, mut cmds: ui.Cmds<Msg>)
+needs { rankr.app.DeckRepository, rankr.app.SessionRepository } {
+    match std.mem.replace(mut model.board, .None) {
+        .Some(taken) => {
+            let board = move taken
+            if update_board(mut board, move msg, mut cmds) {
+                model.library.reload()
+            } else {
+                model.board = .Some(move board)
+            }
+        }
+        .None => {}
+    }
+}

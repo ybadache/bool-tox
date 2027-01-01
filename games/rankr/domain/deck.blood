@@ -1,0 +1,35 @@
+namespace rankr.domain
+
+@derive(Eq, Show, std.Json)
+pub struct Card {
+    pub id: CardId
+    pub title: str
+    pub description: str
+    pub image: ImageName
+}
+
+@derive(Eq, Show, std.Json)
+pub struct Deck {
+    pub id: DeckId
+    pub title: str
+    pub cards: Vec<Card>
+}
+
+/// Adds the card, or replaces the card that has the same id.
+pub fn Deck.put_card(mut deck: Deck, move card: Card) {
+    match deck.card_position(card.id) {
+        .Some(position) => deck.cards[position] = move card
+        .None => deck.cards.push(move card)
+    }
+}
+
+pub fn Deck.remove_card(mut deck: Deck, id: CardId) {
+    deck.cards = [card.clone() for card in deck.cards if card.id != id]
+}
+
+priv fn Deck.card_position(deck: Deck, id: CardId) -> Option<u64> {
+    for position in 0..deck.cards.len() {
+        if deck.cards[position].id == id { return .Some(position) }
+    }
+    .None
+}

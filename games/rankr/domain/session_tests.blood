@@ -1,0 +1,87 @@
+namespace rankr.domain
+
+priv fn sample_card(name: str) -> Card {
+    Card {
+        id: CardId { text: name.clone() }
+        title: name.clone()
+        description: ""
+        image: ImageName { text: "" }
+    }
+}
+
+priv fn sample_deck() -> Deck {
+    let cards: Vec<Card> = [sample_card("a"), sample_card("b")]
+    Deck { id: DeckId { text: "deck" }, title: "Deck", cards }
+}
+
+priv fn started() -> Session fails { RuleError } {
+    Session.start(SessionId { text: "s" }, "Game", sample_deck(), 1)?
+}
+
+priv fn with_validated_card() -> Session fails { RuleError } {
+    let session = started()?
+    session.draw_card()?
+    session.position_card(Rank { index: 0 })?
+    session.validate_card()?
+    session
+}
+
+test "a deck without cards cannot start a session" {
+    let empty = Deck { id: DeckId { text: "d" }, title: "Empty", cards: [] }
+    let result = try Session.start(SessionId { text: "s" }, "Game", empty, 1)
+    assert result.is_err()
+}
+
+test "a new session has one rank per card" {
+    assert started()?.ranking.size() == 2
+}
+
+test "drawing takes one card from the pile" {
+    let session = started()?
+    session.draw_card()?
+    assert session.pile_size() == 1
+}
+
+test "a second card cannot be drawn while one is in hand" {
+    let session = started()?
+    session.draw_card()?
+    assert (try session.draw_card()).is_err()
+}
+
+test "a validated card occupies its rank" {
+    assert with_validated_card()?.ranking.card_at(Rank { index: 0 }).is_some()
+}
+
+test "a card cannot be positioned on a taken rank" {
+    let session = with_validated_card()?
+    session.draw_card()?
+    assert (try session.position_card(Rank { index: 0 })).is_err()
+}
+
+test "a card cannot be positioned outside the ranking" {
+    let session = started()?
+    session.draw_card()?
+    assert (try session.position_card(Rank { index: 2 })).is_err()
+}
+
+test "undo frees the rank" {
+    let session = with_validated_card()?
+    session.undo_last()?
+    assert session.ranking.card_at(Rank { index: 0 }).is_none()
+}
+
+test "the session is finished when every card is validated" {
+    let session = with_validated_card()?
+    session.draw_card()?
+    session.position_card(Rank { index: 1 })?
+    session.validate_card()?
+    assert session.is_finished()
+}
+
+test "a card taken back is no longer on a rank" {
+    let session = started()?
+    session.draw_card()?
+    session.position_card(Rank { index: 0 })?
+    session.take_back()?
+    assert session.turn is .Drawn { card: _ }
+}

@@ -1,0 +1,190 @@
+namespace rankr.ui
+
+// The game screen: its state, its messages and what each message does.
+
+/// How long the pointer must rest on a ranked card before the full card appears.
+const PREVIEW_DELAY_MS: i64 = 1500
+
+@derive(Copy, Eq)
+pub enum BoardView {
+    List
+    Grid
+}
+
+@derive(Copy, Eq)
+pub enum DragPhase {
+    Start
+    Move
+    End
+    Cancel
+}
+
+@derive(Copy, Eq)
+pub struct Pointer {
+    pub x: f32
+    pub y: f32
+}
+
+pub struct Hover {
+    pub card: rankr.domain.CardId
+    pub token: u64
+    pub is_previewing: bool
+}
+
+pub struct BoardModel {
+    pub session: rankr.domain.Session
+    pub view: BoardView = .List
+    pub scroll: ListScroll = ListScroll {}
+    pub drag: Option<Pointer> = .None
+    pub hover: Option<Hover> = .None
+    pub hover_count: u64 = 0
+    pub notice: str = ""
+}
+
+pub enum BoardMsg {
+    Leave
+    ToggleView
+    DrawCard
+    Validate
+    Undo
+    Drag { phase: DragPhase, at: Pointer }
+    Scrolled { pixels: f32 }
+    HoverEntered { card: rankr.domain.CardId }
+    HoverLeft { card: rankr.domain.CardId }
+    HoverElapsed { token: u64 }
+}
+
+pub fn BoardModel.open(move session: rankr.domain.Session) -> BoardModel { BoardModel { session } }
+
+pub fn BoardModel.image_names(model: BoardModel) -> Vec<rankr.domain.ImageName> {
+    [card.image.clone() for card in model.session.cards]
+}
+
+/// Returns true when the game master leaves the board.
+pub fn update_board(mut model: BoardModel, move msg: BoardMsg, mut cmds: ui.Cmds<Msg>) -> bool
+needs { rankr.app.SessionRepository } {
+    match move msg {
+        .Leave => return true
+        .ToggleView => model.toggle_view()
+        .DrawCard => model.run(.Draw)
+        .Validate => model.run(.Validate)
+        .Undo => model.run(.Undo)
+        .Drag { phase, at } => model.follow_drag(move phase, move at)
+        .Scrolled { pixels } => model.scroll_by(pixels)
+        .HoverEntered { card } => model.start_hover(move card, mut cmds)
+        .HoverLeft { card } => model.end_hover(card)
+        .HoverElapsed { token } => model.reveal_preview(token)
+    }
+    false
+}
+
+priv fn BoardModel.run(mut model: BoardModel, command: rankr.app.Command)
+needs { rankr.app.SessionRepository } {
+    model.drag = .None
+    model.hover = .None
+    model.notice = ""
+    try { rankr.app.play(mut model.session, command)? } catch {
+        rankr.app.StoreError.Unreadable { what: _ }
+        | rankr.app.StoreError.Unwritable { what: _ } => {
+            model.notice = "The session could not be saved."
+        }
+        refusal => { model.notice = rule_message(refusal) }
+    }
+}
+
+priv fn rule_message(refusal: rankr.domain.RuleError) -> str {
+    match refusal {
+        .EmptyDeck => "The deck has no cards."
+        .CardInHand => "Place the current card first."
+        .NoCardInHand => "Draw a card first."
+        .PileEmpty => "There are no cards left."
+        .RankTaken => "That rank is already taken."
+        .RankOutOfRange => "That rank does not exist."
+        .CardNotPositioned => "Put the card on a rank first."
+        .NothingToUndo => "There is nothing to undo."
+    }
+}
+
+priv fn BoardModel.toggle_view(mut model: BoardModel) {
+    model.view = match model.view {
+        .List => .Grid
+        .Grid => .List
+    }
+    model.drag = .None
+    model.hover = .None
+}
+
+priv fn BoardModel.follow_drag(mut model: BoardModel, move phase: DragPhase, move at: Pointer)
+needs { rankr.app.SessionRepository } {
+    match phase {
+        .Start | .Move => {
+            model.scroll_near_edge(at)
+            model.drag = .Some(move at)
+            model.hover = .None
+        }
+        .End => model.drop_card(at)
+        .Cancel => { model.drag = .None }
+    }
+}
+
+/// A drop anywhere but on a free rank sends the card back to the centre.
+priv fn BoardModel.drop_card(mut model: BoardModel, at: Pointer)
+needs { rankr.app.SessionRepository } {
+    model.drag = .None
+    let target = rank_under(at, model.scroll, model.session.ranking.size())
+    if target is .Some(rank) && model.is_free(rank) {
+        model.run(.Position { rank })
+    } else {
+        model.run(.TakeBack)
+        if target.is_some() { model.notice = rule_message(.RankTaken) }
+    }
+}
+
+priv fn BoardModel.is_free(model: BoardModel, rank: rankr.domain.Rank) -> bool {
+    (try model.session.ranking.ensure_free(rank)).is_ok()
+}
+
+priv fn BoardModel.scroll_by(mut model: BoardModel, pixels: f32) {
+    model.scroll.move_by(pixels, model.session.ranking.size())
+    model.hover = .None
+}
+
+priv fn BoardModel.scroll_near_edge(mut model: BoardModel, at: Pointer) {
+    if model.view is .List {
+        let pull = edge_pull(at)
+        if pull != 0.0 { model.scroll.move_by(pull, model.session.ranking.size()) }
+    }
+}
+
+priv fn BoardModel.start_hover(
+    mut model: BoardModel,
+    move card: rankr.domain.CardId,
+    mut cmds: ui.Cmds<Msg>,
+) {
+    if model.drag.is_some() || model.is_hovering(card) { return }
+    model.hover_count += 1
+    let token = model.hover_count
+    model.hover = .Some(Hover { card: move card, token, is_previewing: false })
+    cmds.after(std.time.millis(PREVIEW_DELAY_MS), Msg.Board(.HoverElapsed { token }))
+}
+
+priv fn BoardModel.is_hovering(model: BoardModel, card: rankr.domain.CardId) -> bool {
+    match model.hover {
+        .Some(hover) => hover.card == card
+        .None => false
+    }
+}
+
+priv fn BoardModel.end_hover(mut model: BoardModel, card: rankr.domain.CardId) {
+    if model.is_hovering(card) { model.hover = .None }
+}
+
+/// A timer from an earlier hover carries an old token and is ignored.
+priv fn BoardModel.reveal_preview(mut model: BoardModel, token: u64) {
+    let current = std.mem.replace(mut model.hover, .None)
+    if move current is .Some(taken) {
+        let hover = move taken
+        if hover.token == token { hover.is_previewing = true }
+        model.hover = .Some(move hover)
+    }
+}

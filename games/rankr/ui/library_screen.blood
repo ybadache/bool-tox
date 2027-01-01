@@ -1,0 +1,58 @@
+namespace rankr.ui
+
+// The game master's side: decks and sessions.
+
+pub struct LibraryModel {
+    pub notice: str
+    priv decks: Vec<rankr.domain.Deck>
+    priv sessions: Vec<rankr.domain.Session>
+    priv editor: Option<LibraryEditor>
+    priv new_deck_title: str
+    priv session_title: str
+}
+
+pub fn LibraryModel.load() -> LibraryModel
+needs { rankr.app.DeckRepository, rankr.app.SessionRepository }
+fails { rankr.app.StoreError } {
+    LibraryModel {
+        notice: ""
+        decks: rankr.app.DeckRepository.all_decks()?
+        sessions: rankr.app.SessionRepository.all_sessions()?
+        editor: .None
+        new_deck_title: ""
+        session_title: ""
+    }
+}
+
+pub fn LibraryModel.reload(mut model: LibraryModel)
+needs { rankr.app.DeckRepository, rankr.app.SessionRepository } {
+    try {
+        model.decks = rankr.app.DeckRepository.all_decks()?
+        model.sessions = rankr.app.SessionRepository.all_sessions()?
+    } catch {
+        rankr.app.StoreError.Unreadable { what } => model.notice = "Could not read ${what}"
+        rankr.app.StoreError.Unwritable { what } => model.notice = "Could not write ${what}"
+    }
+}
+
+pub fn LibraryModel.image_names(model: LibraryModel) -> Vec<rankr.domain.ImageName> {
+    match model.editor {
+        .Some(editor) => editor.image_names()
+        .None => []
+    }
+}
+
+pub fn draw_library(model: LibraryModel, images: Images, mut v: ui.View<Msg>) {
+    let styles = LibraryStyles.declare(mut v)
+    v.col("library", ui.Box { h: .Fill, gap: LIBRARY_GAP, style: styles.page }) { mut v =>
+        if !model.notice.is_empty() {
+            v.text("notice", model.notice, styles.danger)
+        }
+        match model.editor {
+            .Some(editor) => draw_library_editor(editor, images, styles, mut v)
+            .None => draw_library_home(model, styles, mut v)
+        }
+    }
+}
+
+priv fn library_msg(move msg: LibraryMsg) -> Msg { .Library(move msg) }

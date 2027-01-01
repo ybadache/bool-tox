@@ -1,0 +1,56 @@
+namespace rankr.desktop
+
+const DATA_FOLDER: str = "Library/Application Support/bool-tox/rankr"
+const WINDOW_TITLE: str = "Rankr"
+const EXIT_OK: u8 = 0
+const EXIT_STARTUP_FAILED: u8 = 1
+
+pub fn main() -> u8 needs { std.sys.Env } {
+    let home = std.sys.Env.var("HOME") ?? "."
+    let root = std.path.join(home, DATA_FOLDER)
+    provide {
+        std.sys.Host
+        ui.WindowHost
+        ui.desktop.Host.Live
+        rankr.app.DeckRepository.Files(root)
+        rankr.app.SessionRepository.Files(root)
+        rankr.app.ImageStore.Files(root)
+    } {
+        match try start(root) {
+            .Ok(_) => EXIT_OK
+            .Err(error) => {
+                std.sys.Stdio.eprintln("rankr: could not start: $error")
+                EXIT_STARTUP_FAILED
+            }
+        }
+    }
+}
+
+priv fn start(root: str)
+needs {
+    rankr.app.DeckRepository, rankr.app.SessionRepository, rankr.app.ImageStore,
+    std.sys.Fs, std.sys.Random, std.sys.Stdio, ui.WindowHost, ui.desktop.Host
+}
+fails { rankr.app.StoreError } {
+    seed_placeholder_deck(root)?
+    run_window(rankr.ui.Model.load()?)
+}
+
+priv fn run_window(move model: rankr.ui.Model)
+needs {
+    rankr.app.DeckRepository, rankr.app.SessionRepository, rankr.app.ImageStore,
+    std.sys.Random, std.sys.Stdio, ui.WindowHost, ui.desktop.Host
+} {
+    let runner = ui.app.Runner.open<ui.app.Main, rankr.ui.Msg>()
+    defer runner.close()
+    loop {
+        let running = runner.next(
+            mut model,
+            { _, shell => shell.window(ui.app.MAIN, WINDOW_TITLE, rankr.ui.WINDOW_WIDTH, rankr.ui.WINDOW_HEIGHT) },
+            { _, current, view => current.draw(mut view) },
+            { current, move msg, cmds => current.update(move msg, mut cmds) },
+        )
+        if !running { break }
+        upload_new_images(mut runner, mut model)
+    }
+}

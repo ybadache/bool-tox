@@ -1,0 +1,33 @@
+namespace rankr.storage
+
+const IMAGES: str = "images"
+const LARGEST_IMAGE_BYTES: u64 = 20_000_000
+
+/// Names each picture after its contents, so importing it twice stores it once.
+pub layer rankr.app.ImageStore.Files(root: str): rankr.app.ImageStore needs { std.sys.Fs } {
+    fn import_image(source_path: str) -> rankr.domain.ImageName fails { rankr.app.StoreError } {
+        let bytes = read_image(source_path)?
+        let name = rankr.domain.ImageName { text: content_name(bytes) }
+        let folder = std.path.join(root, IMAGES)
+        let path = std.path.join(folder, name.text)
+        try {
+            std.sys.Fs.make_dir_all(folder)?
+            std.sys.Fs.write_atomic(path, bytes)?
+        } catch { _ => { fail .Unwritable { what: path.clone() } } }
+        name
+    }
+
+    fn image_bytes(name: rankr.domain.ImageName) -> Vec<u8> fails { rankr.app.StoreError } {
+        read_image(std.path.join(std.path.join(root, IMAGES), name.text))?
+    }
+}
+
+priv fn read_image(path: str) -> Vec<u8> needs { std.sys.Fs } fails { rankr.app.StoreError } {
+    try {
+        std.bytes.Bytes.into_vec(std.sys.Fs.read_regular_bounded(path, LARGEST_IMAGE_BYTES)?)
+    } catch { _ => { fail .Unreadable { what: path.clone() } } }
+}
+
+priv fn content_name(bytes: [u8]) -> str {
+    "${std.hash.xxh64(bytes, 0)}-${bytes.len()}"
+}

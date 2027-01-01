@@ -1,0 +1,37 @@
+namespace rankr.domain
+
+/// One slot per card, from first place to last.
+@derive(Eq, Show, std.Json)
+pub struct Ranking { priv slots: Vec<Option<CardId>> }
+
+pub fn Ranking.with_size(size: u64) -> Ranking {
+    let slots: Vec<Option<CardId>> = []
+    for _ in 0..size { slots.push(.None) }
+    Ranking { slots }
+}
+
+pub fn Ranking.size(ranking: Ranking) -> u64 { ranking.slots.len() }
+
+pub fn Ranking.card_at(ranking: Ranking, rank: Rank) -> Option<CardId> {
+    if rank.index >= ranking.slots.len() { return .None }
+    ranking.slots[rank.index].clone()
+}
+
+pub fn Ranking.place(mut ranking: Ranking, move card: CardId, rank: Rank) fails { RuleError } {
+    ranking.ensure_free(rank)?
+    ranking.slots[rank.index] = .Some(move card)
+}
+
+pub fn Ranking.ensure_free(ranking: Ranking, rank: Rank) fails { RuleError } {
+    if rank.index >= ranking.slots.len() { fail .RankOutOfRange }
+    if ranking.slots[rank.index].is_some() { fail .RankTaken }
+}
+
+pub fn Ranking.remove(mut ranking: Ranking, card: CardId) {
+    for index in 0..ranking.slots.len() {
+        if ranking.slots[index] is .Some(placed) && placed == card {
+            ranking.slots[index] = .None
+            return
+        }
+    }
+}

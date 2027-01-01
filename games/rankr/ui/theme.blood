@@ -1,0 +1,27 @@
+namespace rankr.ui
+
+// Colours and sizes shared by every screen.
+
+pub fn background() -> ui.Color { ui.Color.srgb(15, 23, 32, 1.0) }
+pub fn surface() -> ui.Color { ui.Color.srgb(27, 39, 53, 1.0) }
+pub fn surface_raised() -> ui.Color { ui.Color.srgb(40, 56, 74, 1.0) }
+pub fn accent() -> ui.Color { ui.Color.srgb(20, 160, 140, 1.0) }
+pub fn text_primary() -> ui.Color { ui.Color.srgb(240, 244, 248, 1.0) }
+pub fn text_muted() -> ui.Color { ui.Color.srgb(150, 165, 180, 1.0) }
+pub fn gold() -> ui.Color { ui.Color.srgb(255, 201, 40, 1.0) }
+pub fn silver() -> ui.Color { ui.Color.srgb(200, 208, 216, 1.0) }
+pub fn bronze() -> ui.Color { ui.Color.srgb(205, 127, 50, 1.0) }
+pub fn danger() -> ui.Color { ui.Color.srgb(220, 80, 80, 1.0) }
+
+/// 1st in gold, 2nd in silver, 3rd in bronze, the others in white.
+pub fn rank_color(rank: rankr.domain.Rank) -> ui.Color {
+    match rank.number() {
+        1 => gold()
+        2 => silver()
+        3 => bronze()
+        _ => text_primary()
+    }
+}
+
+pub const WINDOW_WIDTH: f32 = 1280.0
+pub const WINDOW_HEIGHT: f32 = 800.0

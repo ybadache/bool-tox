@@ -1,0 +1,141 @@
+namespace rankr.ui
+
+priv struct LibraryShelf {
+    pub decks: Vec<rankr.domain.Deck>
+    pub sessions: Vec<rankr.domain.Session>
+}
+
+priv layer rankr.app.DeckRepository.LibraryMemory: rankr.app.DeckRepository {
+    let shelf: Shared<Mutex<Vec<rankr.domain.Deck>>> = Shared.new_mutex([])
+
+    fn all_decks() -> Vec<rankr.domain.Deck> {
+        shelf.with_mutex { mut decks => decks.clone() }
+    }
+
+    fn save_deck(deck: rankr.domain.Deck) {
+        shelf.with_mutex { mut decks =>
+            let kept = [other.clone() for other in decks if other.id != deck.id]
+            kept.push(deck.clone())
+            decks = move kept
+        }
+    }
+
+    fn delete_deck(id: rankr.domain.DeckId) {
+        shelf.with_mutex { mut decks => decks = [other.clone() for other in decks if other.id != id] }
+    }
+}
+
+priv layer rankr.app.SessionRepository.LibraryMemory: rankr.app.SessionRepository {
+    let shelf: Shared<Mutex<Vec<rankr.domain.Session>>> = Shared.new_mutex([])
+
+    fn all_sessions() -> Vec<rankr.domain.Session> {
+        shelf.with_mutex { mut sessions => sessions.clone() }
+    }
+
+    fn save_session(session: rankr.domain.Session) {
+        shelf.with_mutex { mut sessions => sessions.push(session.clone()) }
+    }
+}
+
+priv layer rankr.app.ImageStore.LibraryMemory: rankr.app.ImageStore {
+    fn import_image(source_path: str) -> rankr.domain.ImageName {
+        rankr.domain.ImageName { text: source_path.clone() }
+    }
+
+    fn image_bytes(name: rankr.domain.ImageName) -> Vec<u8> { [] }
+}
+
+priv fn library_send(mut model: LibraryModel, move msg: LibraryMsg) -> Option<rankr.domain.Session>
+needs {
+    rankr.app.DeckRepository, rankr.app.SessionRepository, rankr.app.ImageStore,
+    std.sys.Random, ui.desktop.Host
+} {
+    update_library(mut model, move msg)
+}
+
+priv fn library_with_card() -> LibraryModel
+needs {
+    rankr.app.DeckRepository, rankr.app.SessionRepository, rankr.app.ImageStore,
+    std.sys.Random, ui.desktop.Host
+}
+fails { rankr.app.StoreError } {
+    let model = LibraryModel.load()?
+    let _ = library_send(mut model, .TypeDeckTitle("Heroes"))
+    let _ = library_send(mut model, .CreateDeck)
+    let _ = library_send(mut model, .TypeCardTitle("Obelix"))
+    let _ = library_send(mut model, .SaveCard)
+    model
+}
+
+priv fn library_cards(model: LibraryModel) -> u64 {
+    match model.editor {
+        .Some(editor) => editor.deck.cards.len()
+        .None => 0
+    }
+}
+
+test "library: saving a titled card adds it to the open deck" {
+    provide {
+        rankr.app.DeckRepository.LibraryMemory, rankr.app.SessionRepository.LibraryMemory,
+        rankr.app.ImageStore.LibraryMemory, std.sys.Random.Live, ui.desktop.Host.Memory
+    } {
+        assert library_cards(library_with_card()?) == 1
+    }
+}
+
+test "library: a deck without a title shows a notice" {
+    provide {
+        rankr.app.DeckRepository.LibraryMemory, rankr.app.SessionRepository.LibraryMemory,
+        rankr.app.ImageStore.LibraryMemory, std.sys.Random.Live, ui.desktop.Host.Memory
+    } {
+        let model = LibraryModel.load()?
+        let _ = library_send(mut model, .CreateDeck)
+        assert model.notice == "A title is required"
+    }
+}
+
+test "library: the chosen picture is attached to the card being written" {
+    provide {
+        rankr.app.DeckRepository.LibraryMemory, rankr.app.SessionRepository.LibraryMemory,
+        rankr.app.ImageStore.LibraryMemory, std.sys.Random.Live, ui.desktop.Host.Memory
+    } {
+        let model = library_with_card()?
+        ui.desktop.MemoryDesktopCtrl.push_open_reply(.Some(["/tmp/obelix.png"]))
+        let _ = library_send(mut model, .ChooseImage)
+        assert model.image_names().len() == 1
+    }
+}
+
+test "library: removing a card takes it out of the deck" {
+    provide {
+        rankr.app.DeckRepository.LibraryMemory, rankr.app.SessionRepository.LibraryMemory,
+        rankr.app.ImageStore.LibraryMemory, std.sys.Random.Live, ui.desktop.Host.Memory
+    } {
+        let model = library_with_card()?
+        let id = match model.editor {
+            .Some(editor) => editor.deck.cards[0].id.clone()
+            .None => rankr.domain.CardId { text: "" }
+        }
+        let _ = library_send(mut model, .RemoveCard(move id))
+        assert library_cards(model) == 0
+    }
+}
+
+test "library: starting a session hands it to the shell" {
+    provide {
+        rankr.app.DeckRepository.LibraryMemory, rankr.app.SessionRepository.LibraryMemory,
+        rankr.app.ImageStore.LibraryMemory, std.sys.Random.Live, ui.desktop.Host.Memory
+    } {
+        let model = library_with_card()?
+        let _ = library_send(mut model, .CloseDeck)
+        let _ = library_send(mut model, .TypeSessionTitle("Friday"))
+        let deck = model.decks[0].id.clone()
+        assert library_send(mut model, .StartSession(move deck)).is_some()
+    }
+}
+
+test "library: a description keeps one line per field" {
+    let form = LibraryCardForm.blank()
+    form.lines = ["Strong", "Fast", ""]
+    assert form.description() == "Strong\nFast"
+}

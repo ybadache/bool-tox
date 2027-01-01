@@ -1,0 +1,59 @@
+namespace rankr.storage
+
+priv fn sample_deck(title: str) -> rankr.domain.Deck {
+    rankr.domain.Deck { id: rankr.domain.DeckId { text: "1" }, title: title.clone(), cards: [] }
+}
+
+priv fn sample_session() -> rankr.domain.Session fails { rankr.domain.RuleError } {
+    let card = rankr.domain.Card {
+        id: rankr.domain.CardId { text: "a" }
+        title: "A"
+        description: ""
+        image: rankr.domain.ImageName { text: "" }
+    }
+    let cards: Vec<rankr.domain.Card> = [move card]
+    let deck = rankr.domain.Deck { id: rankr.domain.DeckId { text: "1" }, title: "D", cards }
+    let session = rankr.domain.Session.start(
+        rankr.domain.SessionId { text: "9" }, "Game", deck, 1,
+    )?
+    session.draw_card()?
+    session.position_card(rankr.domain.Rank { index: 0 })?
+    session
+}
+
+test "no saved deck gives an empty list" {
+    provide { std.sys.MemFs, rankr.app.DeckRepository.Files("/data") } {
+        assert rankr.app.DeckRepository.all_decks()?.is_empty()
+    }
+}
+
+test "saving a deck again replaces it" {
+    provide { std.sys.MemFs, rankr.app.DeckRepository.Files("/data") } {
+        rankr.app.DeckRepository.save_deck(sample_deck("old"))?
+        rankr.app.DeckRepository.save_deck(sample_deck("new"))?
+        assert rankr.app.DeckRepository.all_decks()? == [sample_deck("new")]
+    }
+}
+
+test "a deleted deck is gone" {
+    provide { std.sys.MemFs, rankr.app.DeckRepository.Files("/data") } {
+        rankr.app.DeckRepository.save_deck(sample_deck("old"))?
+        rankr.app.DeckRepository.delete_deck(rankr.domain.DeckId { text: "1" })?
+        assert rankr.app.DeckRepository.all_decks()?.is_empty()
+    }
+}
+
+test "a session is reloaded exactly as saved" {
+    provide { std.sys.MemFs, rankr.app.SessionRepository.Files("/data") } {
+        rankr.app.SessionRepository.save_session(sample_session()?)?
+        assert rankr.app.SessionRepository.all_sessions()? == [sample_session()?]
+    }
+}
+
+test "an imported picture keeps its bytes" {
+    provide { std.sys.MemFs, rankr.app.ImageStore.Files("/data") } {
+        std.sys.Fs.write("/picture.png", b"pixels")?
+        let name = rankr.app.ImageStore.import_image("/picture.png")?
+        assert rankr.app.ImageStore.image_bytes(name)? == std.bytes.of_str("pixels")
+    }
+}

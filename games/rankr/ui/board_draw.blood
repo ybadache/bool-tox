@@ -1,0 +1,67 @@
+namespace rankr.ui
+
+// The board frame: header, then the list view or the grid view, then the floating layers.
+
+const HEADER_GAP: f32 = 12.0
+const TITLE_SIZE: f32 = 24.0
+
+pub fn draw_board(model: BoardModel, images: Images, mut v: ui.View<Msg>) {
+    let backdrop = v.style(ui.Style { bg: .Some(background()), color: .Some(text_primary()) })
+    let frame = ui.Box { w: .Fill, h: .Fill, style: backdrop }
+    v.stack("board", frame) { mut v =>
+        v.col("page", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            draw_header(model, mut v)
+            draw_body(model, images, mut v)
+        }
+        draw_preview(model, images, mut v)
+        draw_ghost(model, images, mut v)
+    }
+}
+
+priv fn draw_header(model: BoardModel, mut v: ui.View<Msg>) {
+    let header = ui.Box {
+        h: .Fixed(HEADER_HEIGHT)
+        gap: HEADER_GAP
+        align: .Center
+        pad: ui.Insets.xy(LIST_LEFT, 0.0)
+    }
+    v.row("header", header) { mut v =>
+        draw_button("Back", surface_raised(), .Leave, mut v)
+        let title = v.style(ui.Style { font: ui.Font.sized(TITLE_SIZE, 0) })
+        v.text("title", model.session.title, title)
+        let notice = v.style(ui.Style { color: .Some(danger()) })
+        v.text("notice", model.notice, notice)
+        v.spacer("push", .Fill, .Hug)
+        draw_button(toggle_label(model.view), surface_raised(), .ToggleView, mut v)
+    }
+}
+
+priv fn toggle_label(view: BoardView) -> str {
+    match view {
+        .List => "Grid view"
+        .Grid => "List view"
+    }
+}
+
+priv fn draw_body(model: BoardModel, images: Images, mut v: ui.View<Msg>) {
+    match model.view {
+        .List => {
+            v.row("body", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                v.spacer("margin", .Fixed(LIST_LEFT), .Hug)
+                draw_ranking(model, images, mut v)
+                draw_table(model, images, mut v)
+            }
+        }
+        .Grid => draw_grid(model, images, mut v)
+    }
+}
+
+pub fn draw_button(label: str, fill: ui.Color, move msg: BoardMsg, mut v: ui.View<Msg>) {
+    let style = v.style(ui.Style {
+        bg: .Some(fill)
+        color: .Some(text_primary())
+        radius: 8.0
+        pad: ui.Insets.xy(20.0, 10.0)
+    })
+    v.button_styled(label, label, style, Msg.Board(move msg))
+}
