@@ -1,0 +1,73 @@
+namespace rankr.ui
+
+// The card turning over as it leaves the deck. The toolkit has no 3D, so the card narrows to an
+// edge, changes face and widens again. Text cannot be squeezed, so it appears once the card lands.
+
+/// About the height of the full card, so the table barely moves when the text appears.
+const TURNED_CARD_HEIGHT: f32 = 430.0
+
+pub fn card_back_style(mut v: ui.View<Msg>) -> ui.StyleId {
+    v.style(ui.Style {
+        bg: .Some(accent())
+        border: .Some(text_primary())
+        border_w: 4.0
+        radius: 16.0
+    })
+}
+
+pub fn draw_drag_hint(mut v: ui.View<Msg>) {
+    v.text("hint", "Drag the card onto a rank", ui.StyleId.none())
+}
+
+/// How far the card in hand has turned face up, from 0 on the deck to 1 landed. A spring starts
+/// where it is first asked to be, so the one for the next deal is asked for while the deck waits.
+pub fn reveal_progress(model: BoardModel, mut v: ui.View<Msg>) -> f32 {
+    if model.session.turn is .Waiting {
+        let _ = v.spring("reveal${model.deals + 1}", 0.0, motion.DRIFT)
+        return 0.0
+    }
+    if !model.is_revealing { return 1.0 }
+    std.num.clamp(v.spring("reveal${model.deals}", 1.0, motion.DRIFT), 0.0, 1.0)
+}
+
+pub fn draw_turning_card(
+    session: rankr.domain.Session,
+    id: rankr.domain.CardId,
+    face_up: f32,
+    images: Images,
+    mut v: ui.View<Msg>,
+) {
+    if session.card(id) is .Some(card) {
+        let shows_back = face_up < 0.5
+        let openness = if shows_back { 1.0 - 2.0 * face_up } else { 2.0 * face_up - 1.0 }
+        let full_width = DECK_WIDTH + (FULL_CARD_WIDTH - DECK_WIDTH) * face_up
+        let width = std.num.max(full_width * openness, 1.0)
+        let height = DECK_HEIGHT + (TURNED_CARD_HEIGHT - DECK_HEIGHT) * face_up
+        let size = ui.Size.new(width, height)
+        if shows_back {
+            let style = card_back_style(mut v)
+            v.rect("back", ui.Box { w: .Fixed(size.w), h: .Fixed(size.h), style })
+        } else {
+            draw_blank_front(card, size, images, mut v)
+        }
+        draw_drag_hint(mut v)
+    }
+}
+
+priv fn draw_blank_front(
+    card: rankr.domain.Card,
+    size: ui.Size,
+    images: Images,
+    mut v: ui.View<Msg>,
+) {
+    let style = v.style(ui.Style {
+        bg: .Some(surface())
+        border: .Some(surface_raised())
+        border_w: 2.0
+        radius: 12.0
+        clip_children: true
+    })
+    v.col("front", ui.Box { w: .Fixed(size.w), h: .Fixed(size.h), style }) { mut v =>
+        draw_picture(images.id_of(card.image), ui.Size.new(size.w, PICTURE_HEIGHT), mut v)
+    }
+}

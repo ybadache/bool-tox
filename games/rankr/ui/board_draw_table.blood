@@ -9,9 +9,16 @@ const DECK_HEIGHT: f32 = 220.0
 pub fn draw_table(model: BoardModel, images: Images, mut v: ui.View<Msg>) {
     let table = ui.Box { w: .Fill, h: .Fill, gap: TABLE_GAP, align: .Center, justify: .Center }
     v.col("table", table) { mut v =>
+        let face_up = reveal_progress(model, mut v)
         match model.session.turn {
             .Waiting => draw_waiting(model.session, mut v)
-            .Drawn { card } => draw_card_in_hand(model.session, card, images, mut v)
+            .Drawn { card } => {
+                if face_up < 1.0 {
+                    draw_turning_card(model.session, card, face_up, images, mut v)
+                } else {
+                    draw_card_in_hand(model.session, card, images, mut v)
+                }
+            }
             .Positioned { card: _, rank } => draw_positioned(rank, mut v)
         }
     }
@@ -27,12 +34,7 @@ priv fn draw_waiting(session: rankr.domain.Session, mut v: ui.View<Msg>) {
 }
 
 priv fn draw_deck(remaining: u64, mut v: ui.View<Msg>) {
-    let style = v.style(ui.Style {
-        bg: .Some(accent())
-        border: .Some(text_primary())
-        border_w: 4.0
-        radius: 16.0
-    })
+    let style = card_back_style(mut v)
     let deck = ui.Box {
         w: .Fixed(DECK_WIDTH)
         h: .Fixed(DECK_HEIGHT)
@@ -59,7 +61,7 @@ priv fn draw_card_in_hand(
             send_drag(true, mut v)
             draw_full_card(card, images, mut v)
         }
-        v.text("hint", "Drag the card onto a rank", ui.StyleId.none())
+        draw_drag_hint(mut v)
     }
 }
 

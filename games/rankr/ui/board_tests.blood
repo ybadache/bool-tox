@@ -159,6 +159,30 @@ test "back leaves the board" {
     }
 }
 
+test "a card dealt from the deck turns over" {
+    provide { BoardTestSessions } {
+        let model = drawn_board()?
+        assert model.is_revealing
+    }
+}
+
+test "a card taken back from its rank does not turn over again" {
+    provide { BoardTestSessions } {
+        let model = drawn_board()?
+        send_drop(mut model, row_point(3))
+        send_drop(mut model, Pointer { x: 900.0, y: 400.0 })
+        assert !model.is_revealing
+    }
+}
+
+test "a card restored by undo does not turn over again" {
+    provide { BoardTestSessions } {
+        let model = committed_at_top()?
+        send(mut model, .Undo)
+        assert !model.is_revealing
+    }
+}
+
 // The tests below drive real pointer input through a headless scene.
 
 /// A scene cannot call services from its callback, so messages are queued and applied after.
@@ -221,6 +245,19 @@ test "clicking the deck draws a card" {
         input(mut scene, mut harness, .Down { x: DECK.x, y: DECK.y })
         input(mut scene, mut harness, .Up { x: DECK.x, y: DECK.y })
         assert harness.board.session.turn is .Drawn { card: _ }
+        scene.close()
+    }
+}
+
+test "a card cannot be dragged while it is still turning over" {
+    provide { BoardTestSessions } {
+        let model = board_of(20)?
+        let harness = harness_of(move model)
+        let scene = open_scene(harness)
+        input(mut scene, mut harness, .Down { x: DECK.x, y: DECK.y })
+        input(mut scene, mut harness, .Up { x: DECK.x, y: DECK.y })
+        drag(mut scene, mut harness, CARD_IN_HAND, row_point(4))
+        assert positioned_rank(harness.board).is_none()
         scene.close()
     }
 }

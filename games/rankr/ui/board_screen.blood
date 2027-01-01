@@ -39,6 +39,10 @@ pub struct BoardModel {
     pub hover: Option<Hover> = .None
     pub hover_count: u64 = 0
     pub notice: str = ""
+    /// How many cards the deck has dealt here. Each one turns over on its own spring.
+    pub deals: u64 = 0
+    /// Only a card dealt from the deck turns over; one that comes back by undo or drag does not.
+    pub is_revealing: bool = false
 }
 
 pub enum BoardMsg {
@@ -66,7 +70,7 @@ needs { rankr.app.SessionRepository } {
     match move msg {
         .Leave => return true
         .ToggleView => model.toggle_view()
-        .DrawCard => model.run(.Draw)
+        .DrawCard => model.deal_card()
         .Validate => model.run(.Validate)
         .Undo => model.run(.Undo)
         .Drag { phase, at } => model.follow_drag(move phase, move at)
@@ -83,12 +87,23 @@ needs { rankr.app.SessionRepository } {
     model.drag = .None
     model.hover = .None
     model.notice = ""
+    model.is_revealing = false
     try { rankr.app.play(mut model.session, command)? } catch {
         rankr.app.StoreError.Unreadable { what: _ }
         | rankr.app.StoreError.Unwritable { what: _ } => {
             model.notice = "The session could not be saved."
         }
         refusal => { model.notice = rule_message(refusal) }
+    }
+}
+
+priv fn BoardModel.deal_card(mut model: BoardModel)
+needs { rankr.app.SessionRepository } {
+    let was_waiting = model.session.turn is .Waiting
+    model.run(.Draw)
+    if was_waiting && model.session.turn is .Drawn { card: _ } {
+        model.deals += 1
+        model.is_revealing = true
     }
 }
 
