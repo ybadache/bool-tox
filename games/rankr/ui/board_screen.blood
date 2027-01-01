@@ -47,6 +47,7 @@ pub enum BoardMsg {
     DrawCard
     Validate
     Undo
+    Discard
     Drag { phase: DragPhase, at: Pointer }
     Scrolled { pixels: f32 }
     HoverEntered { card: rankr.domain.CardId }
@@ -69,6 +70,7 @@ needs { rankr.app.SessionRepository } {
         .DrawCard => model.run(.Draw)
         .Validate => model.run(.Validate)
         .Undo => model.run(.Undo)
+        .Discard => model.run(.Discard)
         .Drag { phase, at } => model.follow_drag(move phase, move at)
         .Scrolled { pixels } => model.scroll_by(pixels)
         .HoverEntered { card } => model.start_hover(move card, mut cmds)
@@ -95,9 +97,11 @@ needs { rankr.app.SessionRepository } {
 priv fn rule_message(refusal: rankr.domain.RuleError) -> str {
     match refusal {
         .EmptyDeck => "The deck has no cards."
+        .RankingSizeNotAllowed => "The ranking size does not fit the deck."
         .CardInHand => "Place the current card first."
         .NoCardInHand => "Draw a card first."
         .PileEmpty => "There are no cards left."
+        .ReserveEmpty => "There are no spare cards left."
         .RankTaken => "That rank is already taken."
         .RankOutOfRange => "That rank does not exist."
         .CardNotPositioned => "Put the card on a rank first."

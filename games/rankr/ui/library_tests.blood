@@ -139,3 +139,50 @@ test "library: a description keeps one line per field" {
     form.lines = ["Strong", "Fast", ""]
     assert form.description() == "Strong\nFast"
 }
+
+priv fn library_start(size: str) -> Option<u64>
+needs {
+    rankr.app.DeckRepository, rankr.app.SessionRepository, rankr.app.ImageStore,
+    std.sys.Random, ui.desktop.Host
+}
+fails { rankr.app.StoreError } {
+    let model = library_with_card()?
+    let _ = library_send(mut model, .TypeCardTitle("Asterix"))
+    let _ = library_send(mut model, .SaveCard)
+    let _ = library_send(mut model, .CloseDeck)
+    let _ = library_send(mut model, .TypeSessionTitle("Friday"))
+    let _ = library_send(mut model, .TypeRankingSize(size.clone()))
+    let deck = model.decks[0].id.clone()
+    match library_send(mut model, .StartSession(move deck)) {
+        .Some(session) => .Some(session.ranking.size())
+        .None => .None
+    }
+}
+
+test "library: an empty ranking size gives one rank per card" {
+    provide {
+        rankr.app.DeckRepository.LibraryMemory, rankr.app.SessionRepository.LibraryMemory,
+        rankr.app.ImageStore.LibraryMemory, std.sys.Random.Live, ui.desktop.Host.Memory
+    } {
+        assert library_start("")? == .Some(2)
+    }
+}
+
+test "library: the chosen ranking size is used" {
+    provide {
+        rankr.app.DeckRepository.LibraryMemory, rankr.app.SessionRepository.LibraryMemory,
+        rankr.app.ImageStore.LibraryMemory, std.sys.Random.Live, ui.desktop.Host.Memory
+    } {
+        assert library_start(" 1 ")? == .Some(1)
+    }
+}
+
+test "library: a ranking size that does not fit the deck starts nothing" {
+    provide {
+        rankr.app.DeckRepository.LibraryMemory, rankr.app.SessionRepository.LibraryMemory,
+        rankr.app.ImageStore.LibraryMemory, std.sys.Random.Live, ui.desktop.Host.Memory
+    } {
+        assert library_start("3")?.is_none()
+        assert library_start("ten")?.is_none()
+    }
+}

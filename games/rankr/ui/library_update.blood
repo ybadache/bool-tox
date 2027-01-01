@@ -6,6 +6,7 @@ pub enum LibraryMsg {
     TypeDeckTitle { title: str }
     CreateDeck
     TypeSessionTitle { title: str }
+    TypeRankingSize { size: str }
     StartSession { deck: rankr.domain.DeckId }
     ResumeSession { id: rankr.domain.SessionId }
     OpenDeck { id: rankr.domain.DeckId }
@@ -36,6 +37,10 @@ needs {
         rankr.app.StoreError.Unreadable { what } => { model.notice = "Could not read ${what}"; .None }
         rankr.app.StoreError.Unwritable { what } => { model.notice = "Could not write ${what}"; .None }
         rankr.domain.RuleError.EmptyDeck => { model.notice = "Add a card to this deck first"; .None }
+        rankr.domain.RuleError.RankingSizeNotAllowed => {
+            model.notice = "The ranking size must be from 1 to the number of cards in the deck"
+            .None
+        }
         e => { model.notice = "That action is not possible: ${e}"; .None }
     }
 }
@@ -50,6 +55,7 @@ fails { rankr.app.StoreError, rankr.app.DraftError, rankr.domain.RuleError } {
         .StartSession { deck } => return model.start(deck)?
         .ResumeSession { id } => return model.session_with(id)
         .TypeSessionTitle { title } => model.session_title = move title
+        .TypeRankingSize { size } => model.ranking_size = move size
         .TypeDeckTitle { title } => model.new_deck_title = move title
         .CreateDeck => model.create()?
         .OpenDeck { id } => model.open_deck(id)
@@ -159,8 +165,10 @@ needs { rankr.app.SessionRepository, std.sys.Random }
 fails { rankr.app.StoreError, rankr.app.DraftError, rankr.domain.RuleError } {
     for deck in model.decks {
         if deck.id == id {
-            let session = rankr.app.start_session(model.session_title, deck)?
+            let rank_count = requested_rank_count(model.ranking_size)?
+            let session = rankr.app.start_session(model.session_title, deck, rank_count)?
             model.session_title = ""
+            model.ranking_size = ""
             return .Some(move session)
         }
     }
@@ -172,4 +180,12 @@ priv fn LibraryModel.session_with(model: LibraryModel, id: rankr.domain.SessionI
         if session.id == id { return .Some(session.clone()) }
     }
     .None
+}
+
+/// Nothing typed means no choice. Anything that is not a number is refused.
+priv fn requested_rank_count(text: str) -> Option<u64> fails { rankr.domain.RuleError } {
+    let typed = text.trim()
+    if typed.is_empty() { return .None }
+    let count = std.num.parse_u64(typed) catch { _ => { fail .RankingSizeNotAllowed } }
+    .Some(count)
 }

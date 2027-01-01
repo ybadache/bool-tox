@@ -9,6 +9,7 @@ pub struct LibraryModel {
     priv editor: Option<LibraryEditor>
     priv new_deck_title: str
     priv session_title: str
+    priv ranking_size: str
 }
 
 pub fn LibraryModel.load() -> LibraryModel
@@ -21,6 +22,7 @@ fails { rankr.app.StoreError } {
         editor: .None
         new_deck_title: ""
         session_title: ""
+        ranking_size: ""
     }
 }
 

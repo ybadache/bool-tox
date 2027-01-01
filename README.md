@@ -23,6 +23,14 @@ blood check && blood lint
 
 The game master builds decks of cards, then places them into a ranking while the players debate.
 
+### Ranking size and discards
+
+When starting a session, the game master can choose how many ranks it has, from 1 up to the number of cards in the deck. Left empty, there is one rank per card.
+
+With fewer ranks than cards, the extra cards at the bottom of the shuffled deck form a reserve. While a card is in hand, **Discard** throws it out of the game and draws a replacement from the reserve. Once the reserve is empty, every card has to be placed. A discard cannot be undone.
+
+For example, a 30-card deck played on 20 ranks draws from 20 cards and keeps 10 in reserve, so it allows up to 10 discards.
+
 Data is kept in `~/Library/Application Support/bool-tox/rankr/`: `decks/` and `sessions/` hold one JSON file each, and `images/` holds the card pictures.
 
 ### Layers

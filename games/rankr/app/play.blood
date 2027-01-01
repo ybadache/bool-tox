@@ -10,15 +10,22 @@ pub enum Command {
     TakeBack
     Validate
     Undo
+    Discard
 }
 
-pub fn start_session(title: str, deck: rankr.domain.Deck) -> rankr.domain.Session
+/// Without a `rank_count`, the ranking has one rank per card.
+pub fn start_session(
+    title: str,
+    deck: rankr.domain.Deck,
+    rank_count: Option<u64>,
+) -> rankr.domain.Session
 needs { SessionRepository, std.sys.Random }
 fails { DraftError, StoreError, rankr.domain.RuleError } {
     require_session_title(title)?
     let id = rankr.domain.SessionId { text: new_id()? }
     let seed = random_number()?
-    let session = rankr.domain.Session.start(id, title.trim().clone(), deck, seed)?
+    let size = rank_count ?? deck.cards.len()
+    let session = rankr.domain.Session.start(id, title.trim().clone(), deck, size, seed)?
     SessionRepository.save_session(session)?
     session
 }
@@ -32,6 +39,7 @@ needs { SessionRepository } fails { StoreError, rankr.domain.RuleError } {
         .TakeBack => session.take_back()?
         .Validate => session.validate_card()?
         .Undo => session.undo_last()?
+        .Discard => session.discard_card()?
     }
     SessionRepository.save_session(session)?
 }

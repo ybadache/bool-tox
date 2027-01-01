@@ -22,6 +22,10 @@ priv fn draw_library_decks(model: LibraryModel, styles: LibraryStyles, mut v: ui
         v.field("session-title", "Session title", model.session_title, ui.FieldSpec {}) { move title =>
             library_msg(.TypeSessionTitle(move title))
         }
+        v.text("size-help", "Ranking size of the next session (empty: one rank per card)", styles.muted)
+        v.field("ranking-size", "Ranking size", model.ranking_size, ui.FieldSpec {}) { move size =>
+            library_msg(.TypeRankingSize(move size))
+        }
         v.scroll("deck-list", ui.Box { h: .Fill, gap: LIBRARY_SMALL_GAP }) { mut v =>
             for index in 0..model.decks.len() {
                 draw_library_deck_row(model.decks[index], index, styles, mut v)

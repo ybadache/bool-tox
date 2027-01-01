@@ -14,7 +14,7 @@ priv fn sample_session() -> rankr.domain.Session fails { rankr.domain.RuleError 
     let cards: Vec<rankr.domain.Card> = [move card]
     let deck = rankr.domain.Deck { id: rankr.domain.DeckId { text: "1" }, title: "D", cards }
     let session = rankr.domain.Session.start(
-        rankr.domain.SessionId { text: "9" }, "Game", deck, 1,
+        rankr.domain.SessionId { text: "9" }, "Game", deck, 1, 1,
     )?
     session.draw_card()?
     session.position_card(rankr.domain.Rank { index: 0 })?
@@ -55,5 +55,15 @@ test "an imported picture keeps its bytes" {
         std.sys.Fs.write("/picture.png", b"pixels")?
         let name = rankr.app.ImageStore.import_image("/picture.png")?
         assert rankr.app.ImageStore.image_bytes(name)? == std.bytes.of_str("pixels")
+    }
+}
+
+test "a session saved before the reserve existed still loads" {
+    provide { std.sys.MemFs, rankr.app.SessionRepository.Files("/data") } {
+        let saved = std.json.encode(sample_session()?)
+        assert !saved.contains("reserve")
+        std.sys.Fs.make_dir_all("/data/sessions")?
+        std.sys.Fs.write("/data/sessions/9.json", std.bytes.of_str(saved))?
+        assert rankr.app.SessionRepository.all_sessions()? == [sample_session()?]
     }
 }

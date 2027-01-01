@@ -15,12 +15,16 @@ priv fn board_card(number: u64) -> rankr.domain.Card {
 }
 
 priv fn board_of(size: u64) -> BoardModel fails { rankr.domain.RuleError } {
+    board_with_reserve(size, 0)?
+}
+
+priv fn board_with_reserve(size: u64, spare: u64) -> BoardModel fails { rankr.domain.RuleError } {
     let cards: Vec<rankr.domain.Card> = []
-    for number in 0..size { cards.push(board_card(number)) }
+    for number in 0..size + spare { cards.push(board_card(number)) }
     let id = rankr.domain.DeckId { text: "deck" }
     let deck = rankr.domain.Deck { id, title: "Deck", cards }
     let session_id = rankr.domain.SessionId { text: "s" }
-    let session = rankr.domain.Session.start(session_id, "Round one", deck, 1)?
+    let session = rankr.domain.Session.start(session_id, "Round one", deck, size, 1)?
     BoardModel.open(move session)
 }
 
@@ -289,5 +293,25 @@ test "a placed card dropped outside the ranking leaves its rank" {
         send_drop(mut model, row_point(3))
         send_drop(mut model, Pointer { x: 900.0, y: 400.0 })
         assert positioned_rank(model).is_none()
+    }
+}
+
+test "clicking discard swaps the card in hand for a spare one" {
+    provide { BoardTestSessions } {
+        let model = board_with_reserve(20, 10)?
+        send(mut model, .DrawCard)
+        let harness = harness_of(move model)
+        let scene = open_scene(harness)
+        // Walk down the middle of the table until the button is hit.
+        for step in 0..100 {
+            if harness.board.session.reserve_size() < 10 { break }
+            let y = HEADER_HEIGHT + step.to_f32() * 8.0
+            if y >= WINDOW_HEIGHT { break }
+            input(mut scene, mut harness, .Down { x: CARD_IN_HAND.x, y })
+            input(mut scene, mut harness, .Up { x: CARD_IN_HAND.x, y })
+        }
+        assert harness.board.session.reserve_size() == 9
+        assert harness.board.session.turn is .Drawn { card: _ }
+        scene.close()
     }
 }

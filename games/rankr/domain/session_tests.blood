@@ -15,7 +15,7 @@ priv fn sample_deck() -> Deck {
 }
 
 priv fn started() -> Session fails { RuleError } {
-    Session.start(SessionId { text: "s" }, "Game", sample_deck(), 1)?
+    Session.start(SessionId { text: "s" }, "Game", sample_deck(), 2, 1)?
 }
 
 priv fn with_validated_card() -> Session fails { RuleError } {
@@ -28,7 +28,7 @@ priv fn with_validated_card() -> Session fails { RuleError } {
 
 test "a deck without cards cannot start a session" {
     let empty = Deck { id: DeckId { text: "d" }, title: "Empty", cards: [] }
-    let result = try Session.start(SessionId { text: "s" }, "Game", empty, 1)
+    let result = try Session.start(SessionId { text: "s" }, "Game", empty, 1, 1)
     assert result.is_err()
 }
 
@@ -84,4 +84,61 @@ test "a card taken back is no longer on a rank" {
     session.position_card(Rank { index: 0 })?
     session.take_back()?
     assert session.turn is .Drawn { card: _ }
+}
+
+priv fn short_ranking() -> Session fails { RuleError } {
+    let session = Session.start(SessionId { text: "s" }, "Game", sample_deck(), 1, 1)?
+    session.draw_card()?
+    session
+}
+
+test "a ranking cannot be larger than the deck" {
+    let result = try Session.start(SessionId { text: "s" }, "Game", sample_deck(), 3, 1)
+    assert result.is_err()
+}
+
+test "a ranking needs at least one rank" {
+    let result = try Session.start(SessionId { text: "s" }, "Game", sample_deck(), 0, 1)
+    assert result.is_err()
+}
+
+test "the cards beyond the ranking size go to the reserve" {
+    let session = Session.start(SessionId { text: "s" }, "Game", sample_deck(), 1, 1)?
+    assert session.ranking.size() == 1
+    assert session.pile_size() == 1
+    assert session.reserve_size() == 1
+}
+
+test "a discard replaces the card in hand with one from the reserve" {
+    let session = short_ranking()?
+    let before = session.turn.clone()
+    session.discard_card()?
+    assert session.turn is .Drawn { card: _ }
+    assert session.turn != before
+    assert session.reserve_size() == 0
+}
+
+test "a positioned card can be discarded, which frees its rank" {
+    let session = short_ranking()?
+    session.position_card(Rank { index: 0 })?
+    session.discard_card()?
+    assert session.turn is .Drawn { card: _ }
+}
+
+test "nothing can be discarded once the reserve is empty" {
+    let session = short_ranking()?
+    session.discard_card()?
+    assert (try session.discard_card()).is_err()
+}
+
+test "nothing can be discarded without a card in hand" {
+    let session = Session.start(SessionId { text: "s" }, "Game", sample_deck(), 1, 1)?
+    assert (try session.discard_card()).is_err()
+}
+
+test "a ranking smaller than the deck finishes when its ranks are filled" {
+    let session = short_ranking()?
+    session.position_card(Rank { index: 0 })?
+    session.validate_card()?
+    assert session.is_finished()
 }
