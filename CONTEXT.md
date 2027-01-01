@@ -25,7 +25,7 @@ Each is a package in `games/rankr/`; its `package.blood` is what allows a depend
 | Ranking, Rank | a fixed number of slots, at most one per card; index 0 is first place | `games/rankr/domain/ranking.blood:5`, `domain/ids.blood:18` |
 | Turn | `Waiting`, `Drawn` or `Positioned` (shown on a rank, not committed) | `games/rankr/domain/session.blood:17` |
 | Reserve | the cards left over when there are fewer ranks than cards; only a discard draws from it | `games/rankr/domain/session.blood` |
-| Command | a change to a running session, as plain data | `games/rankr/app/play.blood:6` |
+| Command | a change to a running session, as plain data | `games/rankr/app/play.blood:7` |
 | Ports | `DeckRepository`, `SessionRepository`, `ImageStore` | `games/rankr/app/ports.blood:10` |
 | Library, Board | the two screens: authoring and playing | `games/rankr/ui/shell.blood` |
 
