@@ -11,7 +11,7 @@ priv fn sample_card(name: str) -> Card {
 
 priv fn sample_deck() -> Deck {
     let cards: Vec<Card> = [sample_card("a"), sample_card("b")]
-    Deck { id: DeckId { text: "deck" }, title: "Deck", cards }
+    Deck { id: DeckId { text: "deck" }, title: "Deck", cards, back: .None }
 }
 
 priv fn started() -> Session fails { RuleError } {
@@ -27,7 +27,7 @@ priv fn with_validated_card() -> Session fails { RuleError } {
 }
 
 test "a deck without cards cannot start a session" {
-    let empty = Deck { id: DeckId { text: "d" }, title: "Empty", cards: [] }
+    let empty = Deck { id: DeckId { text: "d" }, title: "Empty", cards: [], back: .None }
     let result = try Session.start(SessionId { text: "s" }, "Game", empty, 1)
     assert result.is_err()
 }

@@ -66,5 +66,7 @@ pub fn LibraryEditor.image_names(editor: LibraryEditor) -> Vec<rankr.domain.Imag
     if !editor.form.image.text.is_empty() {
         names.push(editor.form.image.clone())
     }
+    let back = editor.deck.card_back()
+    if back.has_image() { names.push(back.image.clone()) }
     names
 }

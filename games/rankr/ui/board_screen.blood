@@ -57,7 +57,10 @@ pub enum BoardMsg {
 pub fn BoardModel.open(move session: rankr.domain.Session) -> BoardModel { BoardModel { session } }
 
 pub fn BoardModel.image_names(model: BoardModel) -> Vec<rankr.domain.ImageName> {
-    [card.image.clone() for card in model.session.cards]
+    let names = [card.image.clone() for card in model.session.cards]
+    let back = model.session.card_back()
+    if back.has_image() { names.push(back.image.clone()) }
+    names
 }
 
 /// Returns true when the game master leaves the board.

@@ -23,6 +23,8 @@ blood check && blood lint
 
 The game master builds decks of cards, then places them into a ranking while the players debate.
 
+Each deck can have its own card back, chosen in the deck editor: a picture, or a text (default "RankR") when there is none. A session keeps the back its deck had when it started.
+
 Data is kept in `~/Library/Application Support/bool-tox/rankr/`: `decks/` and `sessions/` hold one JSON file each, and `images/` holds the card pictures.
 
 ### Layers

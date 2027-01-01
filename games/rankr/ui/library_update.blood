@@ -14,6 +14,9 @@ pub enum LibraryMsg {
     TypeCardLine { index: u64, text: str }
     AddCardLine
     ChooseImage
+    TypeBackText { text: str }
+    ChooseBackImage
+    RemoveBackImage
     SaveCard
     ClearCard
     EditCard { id: rankr.domain.CardId }
@@ -93,6 +96,9 @@ fails { rankr.app.StoreError, rankr.app.DraftError, ui.desktop.Error } {
         .TypeCardLine { index, text } => editor.form.set_line(index, move text)
         .AddCardLine => editor.form.lines.push("")
         .ChooseImage => editor.choose_image()?
+        .TypeBackText { text } => editor.type_back_text(move text)?
+        .ChooseBackImage => editor.choose_back_image()?
+        .RemoveBackImage => editor.remove_back_image()?
         .SaveCard => editor.save_card()?
         .ClearCard => editor.form = LibraryCardForm.blank()
         .EditCard { id } => editor.edit_card(id)
@@ -104,13 +110,47 @@ fails { rankr.app.StoreError, rankr.app.DraftError, ui.desktop.Error } {
 priv fn LibraryEditor.choose_image(mut editor: LibraryEditor)
 needs { rankr.app.ImageStore, ui.desktop.Host }
 fails { rankr.app.StoreError, ui.desktop.Error } {
+    if pick_image("Choose a card image")? is .Some(image) { editor.form.image = move image }
+}
+
+priv fn LibraryEditor.type_back_text(mut editor: LibraryEditor, move text: str)
+needs { rankr.app.DeckRepository }
+fails { rankr.app.StoreError } {
+    let back = editor.deck.card_back()
+    back.text = move text
+    rankr.app.set_card_back(mut editor.deck, move back)?
+}
+
+priv fn LibraryEditor.choose_back_image(mut editor: LibraryEditor)
+needs { rankr.app.DeckRepository, rankr.app.ImageStore, ui.desktop.Host }
+fails { rankr.app.StoreError, ui.desktop.Error } {
+    if pick_image("Choose a card back")? is .Some(image) {
+        let back = editor.deck.card_back()
+        back.image = move image
+        rankr.app.set_card_back(mut editor.deck, move back)?
+    }
+}
+
+priv fn LibraryEditor.remove_back_image(mut editor: LibraryEditor)
+needs { rankr.app.DeckRepository }
+fails { rankr.app.StoreError } {
+    let back = editor.deck.card_back()
+    back.image = rankr.domain.ImageName { text: "" }
+    rankr.app.set_card_back(mut editor.deck, move back)?
+}
+
+/// `.None` when the file dialog is dismissed.
+priv fn pick_image(title: str) -> Option<rankr.domain.ImageName>
+needs { rankr.app.ImageStore, ui.desktop.Host }
+fails { rankr.app.StoreError, ui.desktop.Error } {
     let options = ui.desktop.OpenFileOptions {
-        title: .Some("Choose a card image")
+        title: .Some(title.clone())
         allowed_extensions: [extension.clone() for extension in LIBRARY_IMAGE_EXTENSIONS]
     }
     if ui.desktop.open_files(options)? is .Some(paths) && !paths.is_empty() {
-        editor.form.image = rankr.app.ImageStore.import_image(paths[0])?
+        return .Some(rankr.app.ImageStore.import_image(paths[0])?)
     }
+    .None
 }
 
 priv fn LibraryEditor.save_card(mut editor: LibraryEditor)

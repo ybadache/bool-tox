@@ -8,12 +8,29 @@ pub struct Card {
     pub image: ImageName
 }
 
+/// What a face-down card shows: the picture if there is one, otherwise the text.
+/// An empty `image` or `text` means none was chosen.
+@derive(Eq, Show, std.Json)
+pub struct CardBack {
+    pub image: ImageName
+    pub text: str
+}
+
+pub fn CardBack.blank() -> CardBack { CardBack { image: ImageName { text: "" }, text: "" } }
+
+pub fn CardBack.has_image(back: CardBack) -> bool { !back.image.text.is_empty() }
+
 @derive(Eq, Show, std.Json)
 pub struct Deck {
     pub id: DeckId
     pub title: str
     pub cards: Vec<Card>
+    /// `.None` in decks saved before card backs existed.
+    @std.Json(omit_empty)
+    pub back: Option<CardBack>
 }
+
+pub fn Deck.card_back(deck: Deck) -> CardBack { deck.back.clone() ?? CardBack.blank() }
 
 /// Adds the card, or replaces the card that has the same id.
 pub fn Deck.put_card(mut deck: Deck, move card: Card) {

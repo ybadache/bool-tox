@@ -13,6 +13,7 @@ priv fn draw_library_editor(editor: LibraryEditor, images: Images, styles: Libra
     v.row("editor", ui.Box { h: .Fill, gap: LIBRARY_GAP }) { mut v =>
         draw_library_cards(editor.deck, images, styles, mut v)
         draw_library_form(editor.form, images, styles, mut v)
+        draw_library_back(editor.deck.card_back(), images, styles, mut v)
     }
 }
 
@@ -63,6 +64,21 @@ priv fn draw_library_description(form: LibraryCardForm, styles: LibraryStyles, m
         }
     }
     v.button_styled("add-line", "Add line", styles.button, library_msg(.AddCardLine))
+}
+
+priv fn draw_library_back(back: rankr.domain.CardBack, images: Images, styles: LibraryStyles, mut v: ui.View<Msg>) {
+    v.col("back", ui.Box { h: .Fill, gap: LIBRARY_SMALL_GAP, style: styles.panel }) { mut v =>
+        v.text("back-heading", "Card back", styles.heading)
+        draw_card_back(back, images, mut v)
+        v.text("back-help", "Text shown when there is no picture", styles.muted)
+        v.field("back-text", "Card back text", back.text, ui.FieldSpec {}) { move text =>
+            library_msg(.TypeBackText(move text))
+        }
+        v.button_styled("choose-back", "Choose picture…", styles.button, library_msg(.ChooseBackImage))
+        if back.has_image() {
+            v.button_styled("remove-back", "Remove picture", styles.button, library_msg(.RemoveBackImage))
+        }
+    }
 }
 
 priv fn library_form_heading(form: LibraryCardForm) -> str {

@@ -21,6 +21,7 @@ Each is a package in `games/rankr/`; its `package.blood` is what allows a depend
 | Term | Meaning | Defined in |
 |---|---|---|
 | Card, Deck | what the game master authors | `games/rankr/domain/deck.blood:4` |
+| CardBack | a deck's face-down side: a picture, or a text when there is none; a session copies it at start | `games/rankr/domain/deck.blood` |
 | Session | one game, with its own copy of the deck's cards | `games/rankr/domain/session.blood:25` |
 | Ranking, Rank | one slot per card; index 0 is first place | `games/rankr/domain/ranking.blood:5`, `domain/ids.blood:18` |
 | Turn | `Waiting`, `Drawn` or `Positioned` (shown on a rank, not committed) | `games/rankr/domain/session.blood:17` |

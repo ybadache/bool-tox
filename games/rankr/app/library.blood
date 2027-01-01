@@ -17,7 +17,7 @@ pub fn create_deck(title: str) -> rankr.domain.Deck
 needs { DeckRepository, std.sys.Random } fails { DraftError, StoreError } {
     require_title(title)?
     let id = rankr.domain.DeckId { text: new_id()? }
-    let deck = rankr.domain.Deck { id, title: title.trim().clone(), cards: [] }
+    let deck = rankr.domain.Deck { id, title: title.trim().clone(), cards: [], back: .None }
     DeckRepository.save_deck(deck)?
     deck
 }
@@ -43,6 +43,12 @@ needs { DeckRepository } fails { DraftError, StoreError } {
 pub fn remove_card(mut deck: rankr.domain.Deck, id: rankr.domain.CardId)
 needs { DeckRepository } fails { StoreError } {
     deck.remove_card(id)
+    DeckRepository.save_deck(deck)?
+}
+
+pub fn set_card_back(mut deck: rankr.domain.Deck, move back: rankr.domain.CardBack)
+needs { DeckRepository } fails { StoreError } {
+    deck.back = .Some(move back)
     DeckRepository.save_deck(deck)?
 }
 

@@ -18,7 +18,7 @@ priv fn board_of(size: u64) -> BoardModel fails { rankr.domain.RuleError } {
     let cards: Vec<rankr.domain.Card> = []
     for number in 0..size { cards.push(board_card(number)) }
     let id = rankr.domain.DeckId { text: "deck" }
-    let deck = rankr.domain.Deck { id, title: "Deck", cards }
+    let deck = rankr.domain.Deck { id, title: "Deck", cards, back: .None }
     let session_id = rankr.domain.SessionId { text: "s" }
     let session = rankr.domain.Session.start(session_id, "Round one", deck, 1)?
     BoardModel.open(move session)
@@ -289,5 +289,20 @@ test "a placed card dropped outside the ranking leaves its rank" {
         send_drop(mut model, row_point(3))
         send_drop(mut model, Pointer { x: 900.0, y: 400.0 })
         assert positioned_rank(model).is_none()
+    }
+}
+
+test "clicking a deck with a back picture draws a card" {
+    provide { BoardTestSessions } {
+        let model = board_of(20)?
+        let image = rankr.domain.ImageName { text: "back" }
+        model.session.back = .Some(rankr.domain.CardBack { image, text: "" })
+        assert model.image_names().len() == 21
+        let harness = harness_of(move model)
+        let scene = open_scene(harness)
+        input(mut scene, mut harness, .Down { x: DECK.x, y: DECK.y })
+        input(mut scene, mut harness, .Up { x: DECK.x, y: DECK.y })
+        assert harness.board.session.turn is .Drawn { card: _ }
+        scene.close()
     }
 }

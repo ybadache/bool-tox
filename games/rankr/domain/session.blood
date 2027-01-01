@@ -28,6 +28,8 @@ pub struct Session {
     pub cards: Vec<Card>
     pub ranking: Ranking
     pub turn: Turn
+    @std.Json(omit_empty)
+    pub back: Option<CardBack>
     priv pile: Vec<CardId>
     priv validated: Vec<CardId>
 }
@@ -45,9 +47,14 @@ fails { RuleError } {
         cards: deck.cards.clone()
         ranking: Ranking.with_size(deck.cards.len())
         turn: .Waiting
+        back: deck.back.clone()
         pile
         validated: []
     }
+}
+
+pub fn Session.card_back(session: Session) -> CardBack {
+    session.back.clone() ?? CardBack.blank()
 }
 
 pub fn Session.pile_size(session: Session) -> u64 { session.pile.len() }

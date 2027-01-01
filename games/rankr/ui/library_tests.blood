@@ -139,3 +139,34 @@ test "library: a description keeps one line per field" {
     form.lines = ["Strong", "Fast", ""]
     assert form.description() == "Strong\nFast"
 }
+
+test "library: the card back picture and text are saved with the deck" {
+    provide {
+        rankr.app.DeckRepository.LibraryMemory, rankr.app.SessionRepository.LibraryMemory,
+        rankr.app.ImageStore.LibraryMemory, std.sys.Random.Live, ui.desktop.Host.Memory
+    } {
+        let model = library_with_card()?
+        ui.desktop.MemoryDesktopCtrl.push_open_reply(.Some(["/tmp/back.png"]))
+        let _ = library_send(mut model, .ChooseBackImage)
+        let _ = library_send(mut model, .TypeBackText("Gauls"))
+        let back = rankr.app.DeckRepository.all_decks()?[0].card_back()
+        assert back.image.text == "/tmp/back.png"
+        assert back.text == "Gauls"
+    }
+}
+
+test "library: removing the back picture keeps the text" {
+    provide {
+        rankr.app.DeckRepository.LibraryMemory, rankr.app.SessionRepository.LibraryMemory,
+        rankr.app.ImageStore.LibraryMemory, std.sys.Random.Live, ui.desktop.Host.Memory
+    } {
+        let model = library_with_card()?
+        ui.desktop.MemoryDesktopCtrl.push_open_reply(.Some(["/tmp/back.png"]))
+        let _ = library_send(mut model, .ChooseBackImage)
+        let _ = library_send(mut model, .TypeBackText("Gauls"))
+        let _ = library_send(mut model, .RemoveBackImage)
+        let back = rankr.app.DeckRepository.all_decks()?[0].card_back()
+        assert !back.has_image()
+        assert back.text == "Gauls"
+    }
+}

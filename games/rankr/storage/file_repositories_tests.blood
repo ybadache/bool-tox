@@ -1,7 +1,7 @@
 namespace rankr.storage
 
 priv fn sample_deck(title: str) -> rankr.domain.Deck {
-    rankr.domain.Deck { id: rankr.domain.DeckId { text: "1" }, title: title.clone(), cards: [] }
+    rankr.domain.Deck { id: rankr.domain.DeckId { text: "1" }, title: title.clone(), cards: [], back: .None }
 }
 
 priv fn sample_session() -> rankr.domain.Session fails { rankr.domain.RuleError } {
@@ -12,7 +12,7 @@ priv fn sample_session() -> rankr.domain.Session fails { rankr.domain.RuleError 
         image: rankr.domain.ImageName { text: "" }
     }
     let cards: Vec<rankr.domain.Card> = [move card]
-    let deck = rankr.domain.Deck { id: rankr.domain.DeckId { text: "1" }, title: "D", cards }
+    let deck = rankr.domain.Deck { id: rankr.domain.DeckId { text: "1" }, title: "D", cards, back: .None }
     let session = rankr.domain.Session.start(
         rankr.domain.SessionId { text: "9" }, "Game", deck, 1,
     )?
@@ -55,5 +55,22 @@ test "an imported picture keeps its bytes" {
         std.sys.Fs.write("/picture.png", b"pixels")?
         let name = rankr.app.ImageStore.import_image("/picture.png")?
         assert rankr.app.ImageStore.image_bytes(name)? == std.bytes.of_str("pixels")
+    }
+}
+
+test "a deck saved before card backs existed still loads" {
+    provide { std.sys.MemFs, rankr.app.DeckRepository.Files("/data") } {
+        std.sys.Fs.make_dir_all("/data/decks")?
+        std.sys.Fs.write("/data/decks/1.json", b"{\"id\":{\"text\":\"1\"},\"title\":\"old\",\"cards\":[]}")?
+        assert rankr.app.DeckRepository.all_decks()? == [sample_deck("old")]
+    }
+}
+
+test "a session saved before card backs existed still loads" {
+    provide { std.sys.MemFs, rankr.app.SessionRepository.Files("/data") } {
+        rankr.app.SessionRepository.save_session(sample_session()?)?
+        let saved = std.sys.Fs.read_text("/data/sessions/9.json")?
+        assert !saved.contains("\"back\"")
+        assert rankr.app.SessionRepository.all_sessions()? == [sample_session()?]
     }
 }

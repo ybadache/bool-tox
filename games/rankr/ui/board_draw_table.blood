@@ -5,46 +5,59 @@ namespace rankr.ui
 const TABLE_GAP: f32 = 24.0
 const DECK_WIDTH: f32 = 160.0
 const DECK_HEIGHT: f32 = 220.0
+const DEFAULT_BACK_TEXT: str = "RankR"
 
 pub fn draw_table(model: BoardModel, images: Images, mut v: ui.View<Msg>) {
     let table = ui.Box { w: .Fill, h: .Fill, gap: TABLE_GAP, align: .Center, justify: .Center }
     v.col("table", table) { mut v =>
         match model.session.turn {
-            .Waiting => draw_waiting(model.session, mut v)
+            .Waiting => draw_waiting(model.session, images, mut v)
             .Drawn { card } => draw_card_in_hand(model.session, card, images, mut v)
             .Positioned { card: _, rank } => draw_positioned(rank, mut v)
         }
     }
 }
 
-priv fn draw_waiting(session: rankr.domain.Session, mut v: ui.View<Msg>) {
+priv fn draw_waiting(session: rankr.domain.Session, images: Images, mut v: ui.View<Msg>) {
     if session.is_finished() {
         v.text("finished", "Ranking complete", ui.StyleId.none())
     } else {
-        draw_deck(session.pile_size(), mut v)
+        draw_deck(session.card_back(), images, mut v)
+        v.text("left", "${session.pile_size()} left", ui.StyleId.none())
     }
     if session.can_undo() { draw_button("Undo last card", surface_raised(), .Undo, mut v) }
 }
 
-priv fn draw_deck(remaining: u64, mut v: ui.View<Msg>) {
+priv fn draw_deck(back: rankr.domain.CardBack, images: Images, mut v: ui.View<Msg>) {
+    v.col("deck", ui.Box { w: .Fixed(DECK_WIDTH) }) { mut v =>
+        v.on_click(Msg.Board(.DrawCard))
+        draw_card_back(back, images, mut v)
+    }
+}
+
+/// A face-down card, as on the table and in the deck editor.
+pub fn draw_card_back(back: rankr.domain.CardBack, images: Images, mut v: ui.View<Msg>) {
+    if back.has_image() {
+        draw_picture(images.id_of(back.image), ui.Size.new(DECK_WIDTH, DECK_HEIGHT), mut v)
+        return
+    }
     let style = v.style(ui.Style {
         bg: .Some(accent())
+        color: .Some(text_primary())
         border: .Some(text_primary())
         border_w: 4.0
         radius: 16.0
     })
-    let deck = ui.Box {
+    let face = ui.Box {
         w: .Fixed(DECK_WIDTH)
         h: .Fixed(DECK_HEIGHT)
-        gap: 8.0
         align: .Center
         justify: .Center
         style
     }
-    v.col("deck", deck) { mut v =>
-        v.on_click(Msg.Board(.DrawCard))
-        v.text("name", "RankR", ui.StyleId.none())
-        v.text("left", "$remaining left", ui.StyleId.none())
+    v.col("back-face", face) { mut v =>
+        let label = if back.text.trim().is_empty() { DEFAULT_BACK_TEXT } else { back.text }
+        v.text("name", label, ui.StyleId.none())
     }
 }
 
